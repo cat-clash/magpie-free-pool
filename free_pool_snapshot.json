@@ -1,15 +1,15 @@
 {
-  "checkedAt": "2026-11-28T19:55:25.328Z",
+  "checkedAt": "2026-11-29T01:13:19.852Z",
   "summary": {
     "sources": 4,
     "discovered": 563,
     "duplicates": 0,
-    "probed": 24,
-    "alive": 16,
-    "suspect": 0,
-    "dead": 8,
+    "probed": 21,
+    "alive": 17,
+    "suspect": 1,
+    "dead": 3,
     "removed": 10,
-    "pool": 21
+    "pool": 22
   },
   "sources": {
     "kilo-free": {
@@ -38,6 +38,670 @@
     }
   },
   "models": {
+    "ovh-free/Qwen3.8-27B": {
+      "id": "ovh-free/Qwen3.8-27B",
+      "name": "OVH Free · Qwen3.8-27B",
+      "limit": {
+        "context": 262144,
+        "output": 8192
+      },
+      "tool_call": false,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "ovh-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.874,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 1262,
+        "returnedModel": "Qwen3.8-27B",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "ovh-free/Qwen3Guard-Gen-0.6B": {
+      "id": "ovh-free/Qwen3Guard-Gen-0.6B",
+      "name": "OVH Free · Qwen3Guard-Gen-0.6B",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "tool_call": false,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "ovh-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.907,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 928,
+        "returnedModel": "Qwen3Guard-Gen-0.6B",
+        "hasContent": true,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "ovh-free/Qwen3Guard-Gen-8B": {
+      "id": "ovh-free/Qwen3Guard-Gen-8B",
+      "name": "OVH Free · Qwen3Guard-Gen-8B",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "tool_call": false,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "ovh-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.966,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 345,
+        "returnedModel": "Qwen3Guard-Gen-8B",
+        "hasContent": true,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "ovh-free/solaria-3": {
+      "id": "ovh-free/solaria-3",
+      "name": "OVH Free · solaria-3",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "tool_call": false,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "ovh-free",
+      "status": "dead",
+      "failures": 5,
+      "quality": 0.5,
+      "category": "http",
+      "health": {
+        "ok": false,
+        "reason": "HTTP 404",
+        "status": 404,
+        "latencyMs": 104,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "pollinations-free/openai-fast": {
+      "id": "pollinations-free/openai-fast",
+      "name": "Pollinations Free · openai-fast",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "tool_call": false,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "pollinations-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.97,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 305,
+        "returnedModel": "gpt-oss-20b",
+        "hasContent": true,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "llm7-free/mistral-Nemo-Instruct-2407": {
+      "id": "llm7-free/mistral-Nemo-Instruct-2407",
+      "name": "LLM7 Free · mistral-Nemo-Instruct-2407",
+      "limit": {
+        "context": 128000,
+        "output": 8192
+      },
+      "tool_call": false,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "llm7-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.98,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 203,
+        "returnedModel": "mistral-Nemo-Instruct-2407",
+        "hasContent": true,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/baidu/ernie-5.5-flash-preview:free": {
+      "id": "kilo-free/baidu/ernie-5.5-flash-preview:free",
+      "name": "Kilo Free · Baidu: ERNIE-5.5-Flash-Preview (free)",
+      "limit": {
+        "context": 1024000,
+        "output": 921600
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.877,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 1231,
+        "returnedModel": "baidu/ernie-5.5-flash-preview:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/kilo-auto/free": {
+      "id": "kilo-free/kilo-auto/free",
+      "name": "Kilo Free · Auto Free",
+      "limit": {
+        "context": 256000,
+        "output": 32768
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.937,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 630,
+        "returnedModel": "reflection/beam-free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/liquid/lfm-3-1.7b:free": {
+      "id": "kilo-free/liquid/lfm-3-1.7b:free",
+      "name": "Kilo Free · LiquidAI: LFM3-1.7B (free)",
+      "limit": {
+        "context": 262144,
+        "output": 8192
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "suspect",
+      "failures": 1,
+      "quality": 0.964,
+      "category": "rate_limit",
+      "health": {
+        "ok": false,
+        "reason": "rate-limited (429)",
+        "status": 429,
+        "latencyMs": 322,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+      "id": "kilo-free/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "name": "Kilo Free · NVIDIA: Nemotron 3 Nano Omni (free)",
+      "limit": {
+        "context": 256000,
+        "output": 65536
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text",
+          "audio",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.953,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 467,
+        "returnedModel": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "id": "kilo-free/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "name": "Kilo Free · NVIDIA: Nemotron 3 Ultra (free)",
+      "limit": {
+        "context": 1000000,
+        "output": 65536
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.598,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 4016,
+        "returnedModel": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/nvidia/nemotron-3.5-lightning:free": {
+      "id": "kilo-free/nvidia/nemotron-3.5-lightning:free",
+      "name": "Kilo Free · NVIDIA: Nemotron 3.5 Lightning (free)",
+      "limit": {
+        "context": 1000000,
+        "output": 65536
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.957,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 427,
+        "returnedModel": "nvidia/nemotron-3.5-lightning:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/nvidia/nemotron-3.5-super-vl:free": {
+      "id": "kilo-free/nvidia/nemotron-3.5-super-vl:free",
+      "name": "Kilo Free · NVIDIA: Nemotron 3.5 Super VL (free)",
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.951,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 489,
+        "returnedModel": "nvidia/nemotron-3.5-super-vl:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/openrouter/free": {
+      "id": "kilo-free/openrouter/free",
+      "name": "Kilo Free · OpenRouter Free Models Router",
+      "limit": {
+        "context": 200000,
+        "output": 8192
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.935,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 646,
+        "returnedModel": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/particle-ai/particle-1:free": {
+      "id": "kilo-free/particle-ai/particle-1:free",
+      "name": "Kilo Free · Particle AI: Particle-1 (free)",
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.95,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 504,
+        "returnedModel": "particle-ai/particle-1:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/recursive/flint-v1.0:free": {
+      "id": "kilo-free/recursive/flint-v1.0:free",
+      "name": "Kilo Free · Recursive: Flint (free)",
+      "limit": {
+        "context": 262144,
+        "output": 235929
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.906,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 945,
+        "returnedModel": "recursive/flint-v1.0:free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/reflection/beam-free": {
+      "id": "kilo-free/reflection/beam-free",
+      "name": "Kilo Free · Reflection: Beam 1.0 (Free)",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.949,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 509,
+        "returnedModel": "reflection/beam-free",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "kilo-free/stealth/glyph-cluster": {
+      "id": "kilo-free/stealth/glyph-cluster",
+      "name": "Kilo Free · Glyph Cluster",
+      "limit": {
+        "context": 256000,
+        "output": 256000
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "kilo-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.4,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok (empty content)",
+        "status": 200,
+        "latencyMs": 1090,
+        "returnedModel": "stealth/glyph-cluster",
+        "hasContent": false,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "llm7-free/codestral-latest": {
+      "id": "llm7-free/codestral-latest",
+      "name": "LLM7 Free · codestral-latest",
+      "limit": {
+        "context": 32000,
+        "output": 8192
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "llm7-free",
+      "status": "alive",
+      "failures": 0,
+      "quality": 0.98,
+      "category": "ok",
+      "health": {
+        "ok": true,
+        "reason": "ok",
+        "status": 200,
+        "latencyMs": 202,
+        "returnedModel": "codestral-latest",
+        "hasContent": true,
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "llm7-free/gpt-oss:20b": {
+      "id": "llm7-free/gpt-oss:20b",
+      "name": "LLM7 Free · gpt-oss:20b",
+      "limit": {
+        "context": 128000,
+        "output": 8192
+      },
+      "tool_call": true,
+      "reasoning": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "provider": "llm7-free",
+      "status": "dead",
+      "failures": 8,
+      "quality": 0.5,
+      "category": "rate_limit",
+      "health": {
+        "ok": false,
+        "reason": "rate-limited (429) retry-after=1s",
+        "status": 429,
+        "latencyMs": 168,
+        "retryAfter": "1",
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
+    "llm7-free/turbo": {
+      "name": "LLM7 Free · LLM7 Turbo",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "tool_call": true,
+      "id": "llm7-free/turbo",
+      "provider": "llm7-free",
+      "status": "dead",
+      "failures": 15,
+      "quality": 0.5,
+      "category": "rate_limit",
+      "health": {
+        "ok": false,
+        "reason": "rate-limited (429) retry-after=1s",
+        "status": 429,
+        "latencyMs": 263,
+        "retryAfter": "1",
+        "checkedAt": "2026-11-29T01:13:19.852Z"
+      }
+    },
     "kilo-free/~anthropic/claude-fable-latest": {
       "id": "kilo-free/~anthropic/claude-fable-latest",
       "name": "Kilo Free · Anthropic: Claude Fable Latest",
@@ -101,38 +765,6 @@
         "reason": "auth 401",
         "status": 401,
         "latencyMs": 160,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/baidu/ernie-5.5-flash-preview:free": {
-      "id": "kilo-free/baidu/ernie-5.5-flash-preview:free",
-      "name": "Kilo Free · Baidu: ERNIE-5.5-Flash-Preview (free)",
-      "limit": {
-        "context": 1024000,
-        "output": 921600
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.891,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 1092,
-        "returnedModel": "baidu/ernie-5.5-flash-preview:free",
-        "hasContent": false,
         "checkedAt": "2026-11-28T19:55:25.328Z"
       }
     },
@@ -227,450 +859,6 @@
         "reason": "auth 401",
         "status": 401,
         "latencyMs": 164,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/kilo-auto/free": {
-      "id": "kilo-free/kilo-auto/free",
-      "name": "Kilo Free · Auto Free",
-      "limit": {
-        "context": 256000,
-        "output": 32768
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.951,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 495,
-        "returnedModel": "nvidia/nemotron-3.5-super-vl:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/liquid/lfm-3-1.7b:free": {
-      "id": "kilo-free/liquid/lfm-3-1.7b:free",
-      "name": "Kilo Free · LiquidAI: LFM3-1.7B (free)",
-      "limit": {
-        "context": 262144,
-        "output": 8192
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.964,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 358,
-        "returnedModel": "liquid/lfm-3-1.7b:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
-      "id": "kilo-free/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-      "name": "Kilo Free · NVIDIA: Nemotron 3 Nano Omni (free)",
-      "limit": {
-        "context": 256000,
-        "output": 65536
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text",
-          "audio",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.953,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 466,
-        "returnedModel": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/nvidia/nemotron-3-ultra-550b-a55b:free": {
-      "id": "kilo-free/nvidia/nemotron-3-ultra-550b-a55b:free",
-      "name": "Kilo Free · NVIDIA: Nemotron 3 Ultra (free)",
-      "limit": {
-        "context": 1000000,
-        "output": 65536
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.739,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 2607,
-        "returnedModel": "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/nvidia/nemotron-3.5-lightning:free": {
-      "id": "kilo-free/nvidia/nemotron-3.5-lightning:free",
-      "name": "Kilo Free · NVIDIA: Nemotron 3.5 Lightning (free)",
-      "limit": {
-        "context": 1000000,
-        "output": 65536
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.948,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 520,
-        "returnedModel": "nvidia/nemotron-3.5-lightning:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/nvidia/nemotron-3.5-super-vl:free": {
-      "id": "kilo-free/nvidia/nemotron-3.5-super-vl:free",
-      "name": "Kilo Free · NVIDIA: Nemotron 3.5 Super VL (free)",
-      "limit": {
-        "context": 1000000,
-        "output": 131072
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.953,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 474,
-        "returnedModel": "nvidia/nemotron-3.5-super-vl:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/openrouter/free": {
-      "id": "kilo-free/openrouter/free",
-      "name": "Kilo Free · OpenRouter Free Models Router",
-      "limit": {
-        "context": 200000,
-        "output": 8192
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.881,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 1190,
-        "returnedModel": "baidu/ernie-5.5-flash-preview:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/particle-ai/particle-1:free": {
-      "id": "kilo-free/particle-ai/particle-1:free",
-      "name": "Kilo Free · Particle AI: Particle-1 (free)",
-      "limit": {
-        "context": 1048576,
-        "output": 943718
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.936,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 644,
-        "returnedModel": "particle-ai/particle-1:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/recursive/flint-v1.0:free": {
-      "id": "kilo-free/recursive/flint-v1.0:free",
-      "name": "Kilo Free · Recursive: Flint (free)",
-      "limit": {
-        "context": 262144,
-        "output": 235929
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.926,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 739,
-        "returnedModel": "recursive/flint-v1.0:free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/reflection/beam-free": {
-      "id": "kilo-free/reflection/beam-free",
-      "name": "Kilo Free · Reflection: Beam 1.0 (Free)",
-      "limit": {
-        "context": 1048576,
-        "output": 131072
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.946,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 545,
-        "returnedModel": "reflection/beam-free",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "kilo-free/stealth/glyph-cluster": {
-      "id": "kilo-free/stealth/glyph-cluster",
-      "name": "Kilo Free · Glyph Cluster",
-      "limit": {
-        "context": 256000,
-        "output": 256000
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "kilo-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.4,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok (empty content)",
-        "status": 200,
-        "latencyMs": 1190,
-        "returnedModel": "stealth/glyph-cluster",
-        "hasContent": false,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "llm7-free/codestral-latest": {
-      "id": "llm7-free/codestral-latest",
-      "name": "LLM7 Free · codestral-latest",
-      "limit": {
-        "context": 32000,
-        "output": 8192
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "llm7-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.957,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 431,
-        "returnedModel": "codestral-latest",
-        "hasContent": true,
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "llm7-free/gpt-oss:20b": {
-      "id": "llm7-free/gpt-oss:20b",
-      "name": "LLM7 Free · gpt-oss:20b",
-      "limit": {
-        "context": 128000,
-        "output": 8192
-      },
-      "tool_call": true,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "llm7-free",
-      "status": "dead",
-      "failures": 7,
-      "quality": 0.5,
-      "category": "rate_limit",
-      "health": {
-        "ok": false,
-        "reason": "rate-limited (429) retry-after=1s",
-        "status": 429,
-        "latencyMs": 152,
-        "retryAfter": "1",
-        "checkedAt": "2026-11-28T19:55:25.328Z"
-      }
-    },
-    "llm7-free/turbo": {
-      "name": "LLM7 Free · LLM7 Turbo",
-      "limit": {
-        "context": 32768,
-        "output": 8192
-      },
-      "tool_call": true,
-      "id": "llm7-free/turbo",
-      "provider": "llm7-free",
-      "status": "dead",
-      "failures": 14,
-      "quality": 0.5,
-      "category": "rate_limit",
-      "health": {
-        "ok": false,
-        "reason": "rate-limited (429) retry-after=1s",
-        "status": 429,
-        "latencyMs": 151,
-        "retryAfter": "1",
         "checkedAt": "2026-11-28T19:55:25.328Z"
       }
     },
@@ -831,164 +1019,6 @@
         "returnedModel": "inclusionai/ling-3.2-flash:free",
         "hasContent": false,
         "checkedAt": "2026-11-27T10:46:12.847Z"
-      }
-    },
-    "ovh-free/Qwen3.8-27B": {
-      "id": "ovh-free/Qwen3.8-27B",
-      "name": "OVH Free · Qwen3.8-27B",
-      "limit": {
-        "context": 262144,
-        "output": 8192
-      },
-      "tool_call": false,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "ovh-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.888,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 1118,
-        "returnedModel": "Qwen3.8-27B",
-        "hasContent": false,
-        "checkedAt": "2026-11-27T01:40:44.476Z"
-      }
-    },
-    "pollinations-free/openai-fast": {
-      "id": "pollinations-free/openai-fast",
-      "name": "Pollinations Free · openai-fast",
-      "limit": {
-        "context": 32768,
-        "output": 8192
-      },
-      "tool_call": false,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "pollinations-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.975,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 250,
-        "returnedModel": "gpt-oss-20b",
-        "hasContent": true,
-        "checkedAt": "2026-11-27T01:40:44.476Z"
-      }
-    },
-    "ovh-free/Qwen3Guard-Gen-8B": {
-      "id": "ovh-free/Qwen3Guard-Gen-8B",
-      "name": "OVH Free · Qwen3Guard-Gen-8B",
-      "limit": {
-        "context": 32768,
-        "output": 8192
-      },
-      "tool_call": false,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "ovh-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.805,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 1953,
-        "returnedModel": "Qwen3Guard-Gen-8B",
-        "hasContent": true,
-        "checkedAt": "2026-11-26T22:48:50.769Z"
-      }
-    },
-    "ovh-free/Qwen3Guard-Gen-0.6B": {
-      "id": "ovh-free/Qwen3Guard-Gen-0.6B",
-      "name": "OVH Free · Qwen3Guard-Gen-0.6B",
-      "limit": {
-        "context": 32768,
-        "output": 8192
-      },
-      "tool_call": false,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "ovh-free",
-      "status": "alive",
-      "failures": 0,
-      "quality": 0.768,
-      "category": "ok",
-      "health": {
-        "ok": true,
-        "reason": "ok",
-        "status": 200,
-        "latencyMs": 2317,
-        "returnedModel": "Qwen3Guard-Gen-0.6B",
-        "hasContent": true,
-        "checkedAt": "2026-11-26T22:48:50.769Z"
-      }
-    },
-    "ovh-free/solaria-3": {
-      "id": "ovh-free/solaria-3",
-      "name": "OVH Free · solaria-3",
-      "limit": {
-        "context": 32768,
-        "output": 8192
-      },
-      "tool_call": false,
-      "reasoning": false,
-      "modalities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "provider": "ovh-free",
-      "status": "dead",
-      "failures": 4,
-      "quality": 0.5,
-      "category": "http",
-      "health": {
-        "ok": false,
-        "reason": "HTTP 404",
-        "status": 404,
-        "latencyMs": 935,
-        "checkedAt": "2026-11-26T22:48:50.769Z"
       }
     },
     "ovh-free/stable-diffusion-xl-base-v10": {

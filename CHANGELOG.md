@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 0.6.2 — 2026-12-01
+
+**图标改成单品牌（kilo 官网标）**：0.6.1 的四源 2×2 拼图在小尺寸下只是四色碎块，按用户意见收成一个清晰的品牌标。
+
+- 素材仍是官网：`https://kilo.ai/favicon/android-chrome-512x512.png`（kilo 是主源——暴露的 16 个模型里绝大多数来自它）
+- 素材处理：官方图是「深色描边 + 半透明字形」→ 裁掉外圈描边、alpha 拉满成实心 `#231F20` 字形，铺白底圆角板
+- data URI 从 14 KB 降到 8.4 KB；`assets/` 只留 `kilo-512.png` 与三档产物，其余多源素材已清理
+- 测试 **56/56**（断言仍盯 `auth.icon` == `package.json` 的 `magpie.icon`）
+
 ## 0.6.1 — 2026-12-01
 
 **图标换成四个源官网的 favicon**（原来用的是 `cdn.simpleicons.org/openai`，第三方图库的通用 OpenAI 图，跟这四个端点没关系）。

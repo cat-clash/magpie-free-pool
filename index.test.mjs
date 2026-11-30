@@ -124,13 +124,13 @@ test('_internal 暴露合并元数据与遗留 provider 清单', () => {
   assert.equal(_internal.PROVIDER_ID, 'free-pool')
   assert.equal(_internal.LEGACY_PROVIDER_IDS.length, 4)
   assert.equal(_internal.SPECS.length, 4)
-  // 图标是四个官网 favicon 拼的 data URI（不再依赖 cdn.simpleicons.org 的第三方图）
+  // 图标是 kilo 官网 favicon 的单品牌标（data URI，不依赖外网图床）
   assert.ok(_internal.ICON.startsWith('data:image/png;base64,'), '图标应是内联 PNG data URI')
   assert.ok(_internal.ICON.length < 1_000_000, 'magpie 的图标上限 1 MB')
-  assert.equal(VERSION, '0.6.1')
+  assert.equal(VERSION, '0.6.2')
 })
 
-test('auth.icon 与 magpie.icon 用的是同一张官网拼图', async () => {
+test('auth.icon 与 magpie.icon 用的是同一张官网标', async () => {
   const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.magpie.icon, _internal.ICON, 'package.json 的 magpie.icon 必须和 auth.icon 一致')
   assert.equal((await FreePoolPlugin()).auth.icon, _internal.ICON)

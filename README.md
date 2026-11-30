@@ -132,24 +132,20 @@ Node 原生 `fetch` 和 bun **都不读** `HTTPS_PROXY`。中国大陆直连这�
 
 ## 图标
 
-卡上的图标是**四个源官网 favicon 拼的一张 2×2**（不再是 `cdn.simpleicons.org` 的通用 OpenAI 图）：
+卡上的图标是 **kilo 官网 favicon 的单品牌标**（`https://kilo.ai/favicon/android-chrome-512x512.png`），不再是 `cdn.simpleicons.org` 的通用 OpenAI 图。
 
-| 位置 | 源 | 官网素材 |
-|---|---|---|
-| 左上 | `kilo-free` | `https://kilo.ai/favicon/android-chrome-512x512.png` |
-| 右上 | `llm7-free` | `https://llm7.io/favicons/web-app-manifest-512x512.png` |
-| 左下 | `pollinations-free` | `https://pollinations.ai/icon-512.png` |
-| 右下 | `ovh-free` | `https://www.ovhcloud.com/icon.svg`（官网只给 SVG，落位用 180px PNG） |
+为什么只取一个品牌：这一张卡里 kilo 是**主源**——暴露的 16 个模型里绝大多数来自它，llm7 / pollinations 各 1 个，ovh 默认还关着。0.6.1 试过把四个源的 logo 拼成 2×2，但在列表里 24px 的行高下只是四色碎块，不如一个清晰的品牌标；四个源的归属在模型名前缀上已经写得很明白（`kilo-free/…`、`llm7-free/…`）。
 
-统一处理：白底圆角底板；kilo 官方图是「深色描边 + 半透明字形」，取 alpha 拉满成实心深灰字形；pollinations 官方黄在白底上偏淡，压 15% 亮度换对比；ovh 官方就是不透明蓝底方块，原样当一枚 chip。
+素材处理：官方图是「深色描边 + 半透明字形」，脚本裁掉外圈描边、把 alpha 拉满成实心 `#231F20` 字形，铺在白底圆角板上。
 
-生成（可复现，改了素材重跑即可）：
+生成（可复现）：
 
 ```sh
+curl.exe -sSL -o assets/kilo-512.png "https://kilo.ai/favicon/android-chrome-512x512.png?v=3"
 python tools/build_icon.py     # 出 assets/free-pool.png(512) + 128 + 48，并重写 icon.mjs 与 package.json 的 magpie.icon
 ```
 
-`icon.mjs` 里的 `ICON` 是 128px 的 `data:image/png;base64,…`（约 14 KB，magpie 图标上限 1 MB），`auth.icon` 与 `package.json` 的 `magpie.icon` 用的是同一串，测试里有断言盯着它俩一致。
+`icon.mjs` 里的 `ICON` 是 128px 的 `data:image/png;base64,…`（约 8 KB，magpie 图标上限 1 MB），`auth.icon` 与 `package.json` 的 `magpie.icon` 用的是同一串，测试里有断言盯着它俩一致。图标内联而不走外链，是因为 magpie 宿主常跑在 `proxy=direct` 下，外网图标会加载不出来。
 
 ## 测试
 

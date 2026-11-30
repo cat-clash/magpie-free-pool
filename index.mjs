@@ -25,8 +25,9 @@
 import { aliveModelIds, readSnapshot, DEFAULT_SNAPSHOT } from './health.mjs'
 import { bucketOf, createPacing, getBreaker, shouldGate } from './risk.mjs'
 
-// 图标 = 四个源官网 favicon 拼的一张 2×2（tools/build_icon.py 生成）。
-// 之前用的是 cdn.simpleicons.org 的通用 OpenAI 图标——那是第三方图库，不是这些端点的官网。
+// 图标 = kilo（主源）官网 favicon 的单品牌标（tools/build_icon.py 生成）。
+// 之前用的是 cdn.simpleicons.org 的通用 OpenAI 图标——那是第三方图库，不是这些端点的官网；
+// 0.6.1 试过四源 2×2 拼图，但小尺寸下只是四色碎块，0.6.2 起改成单品牌。
 import { ICON } from './icon.mjs'
 const SDK = '@ai-sdk/openai-compatible'
 
@@ -39,7 +40,7 @@ export const LEGACY_PROVIDER_IDS = ['kilo-free', 'llm7-free', 'pollinations-free
 /** 没有源前缀的模型请求（宿主直呼裸模型名）默认丢给哪个源。 */
 export const DEFAULT_SOURCE_ID = 'kilo-free'
 /** 插件版本（合并层：卡片与模型一起收成一个 provider 的那一版）。 */
-export const VERSION = '0.6.1'
+export const VERSION = '0.6.2'
 
 // 出网节奏：匿名端点按出口 IP 计费/限流，硬性 per-IP 规则（pollinations ≥45s、OVH ~2RPM）
 // 必须尊重，否则一连串请求把 IP 干进冷却 → "总是限流"。minMs/jitterMs 可被 FREEPOOL_PACE_*

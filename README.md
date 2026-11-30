@@ -130,10 +130,31 @@ Node 原生 `fetch` 和 bun **都不读** `HTTPS_PROXY`。中国大陆直连这�
 
 **代理回退**：`makeFetch` 会先探一下代理端口（`proxyAlive`，1.5s 超时）。代理挂了就自动退回直连，并在日志里打 `WARNING 代理端口不可达，已回退直连`——避免把"代理挂了"误判成"所有端点都死了"（这是本地实测踩过的坑）。
 
+## 图标
+
+卡上的图标是**四个源官网 favicon 拼的一张 2×2**（不再是 `cdn.simpleicons.org` 的通用 OpenAI 图）：
+
+| 位置 | 源 | 官网素材 |
+|---|---|---|
+| 左上 | `kilo-free` | `https://kilo.ai/favicon/android-chrome-512x512.png` |
+| 右上 | `llm7-free` | `https://llm7.io/favicons/web-app-manifest-512x512.png` |
+| 左下 | `pollinations-free` | `https://pollinations.ai/icon-512.png` |
+| 右下 | `ovh-free` | `https://www.ovhcloud.com/icon.svg`（官网只给 SVG，落位用 180px PNG） |
+
+统一处理：白底圆角底板；kilo 官方图是「深色描边 + 半透明字形」，取 alpha 拉满成实心深灰字形；pollinations 官方黄在白底上偏淡，压 15% 亮度换对比；ovh 官方就是不透明蓝底方块，原样当一枚 chip。
+
+生成（可复现，改了素材重跑即可）：
+
+```sh
+python tools/build_icon.py     # 出 assets/free-pool.png(512) + 128 + 48，并重写 icon.mjs 与 package.json 的 magpie.icon
+```
+
+`icon.mjs` 里的 `ICON` 是 128px 的 `data:image/png;base64,…`（约 14 KB，magpie 图标上限 1 MB），`auth.icon` 与 `package.json` 的 `magpie.icon` 用的是同一串，测试里有断言盯着它俩一致。
+
 ## 测试
 
 ```sh
-node --test    # 46 个用例，全程 mock fetch，不访问外网
+node --test    # 56 个用例，全程 mock fetch，不访问外网
 ```
 
 其中 12 个专门盯「合卡」这件事：只注册一个 provider、模型表 key 带源前缀、按模型名分流改写 URL/body、`GET /models` 本地合成、OVH 默认不进表、熔断 fail-fast 不出网。

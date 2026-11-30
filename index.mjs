@@ -25,7 +25,9 @@
 import { aliveModelIds, readSnapshot, DEFAULT_SNAPSHOT } from './health.mjs'
 import { bucketOf, createPacing, getBreaker, shouldGate } from './risk.mjs'
 
-const ICON = 'https://cdn.simpleicons.org/openai'
+// 图标 = 四个源官网 favicon 拼的一张 2×2（tools/build_icon.py 生成）。
+// 之前用的是 cdn.simpleicons.org 的通用 OpenAI 图标——那是第三方图库，不是这些端点的官网。
+import { ICON } from './icon.mjs'
 const SDK = '@ai-sdk/openai-compatible'
 
 /** 合并后唯一的 provider id（= 卡片 id = auth.provider = 模型 id 的第一段）。 */
@@ -37,7 +39,7 @@ export const LEGACY_PROVIDER_IDS = ['kilo-free', 'llm7-free', 'pollinations-free
 /** 没有源前缀的模型请求（宿主直呼裸模型名）默认丢给哪个源。 */
 export const DEFAULT_SOURCE_ID = 'kilo-free'
 /** 插件版本（合并层：卡片与模型一起收成一个 provider 的那一版）。 */
-export const VERSION = '0.6.0'
+export const VERSION = '0.6.1'
 
 // 出网节奏：匿名端点按出口 IP 计费/限流，硬性 per-IP 规则（pollinations ≥45s、OVH ~2RPM）
 // 必须尊重，否则一连串请求把 IP 干进冷却 → "总是限流"。minMs/jitterMs 可被 FREEPOOL_PACE_*

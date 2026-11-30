@@ -41,6 +41,7 @@ import {
 import { _resetRiskForTests } from './risk.mjs'
 import { runOnce } from './polling.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -123,8 +124,16 @@ test('_internal 暴露合并元数据与遗留 provider 清单', () => {
   assert.equal(_internal.PROVIDER_ID, 'free-pool')
   assert.equal(_internal.LEGACY_PROVIDER_IDS.length, 4)
   assert.equal(_internal.SPECS.length, 4)
-  assert.ok(_internal.ICON.startsWith('https://'))
-  assert.equal(VERSION, '0.6.0')
+  // 图标是四个官网 favicon 拼的 data URI（不再依赖 cdn.simpleicons.org 的第三方图）
+  assert.ok(_internal.ICON.startsWith('data:image/png;base64,'), '图标应是内联 PNG data URI')
+  assert.ok(_internal.ICON.length < 1_000_000, 'magpie 的图标上限 1 MB')
+  assert.equal(VERSION, '0.6.1')
+})
+
+test('auth.icon 与 magpie.icon 用的是同一张官网拼图', async () => {
+  const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.magpie.icon, _internal.ICON, 'package.json 的 magpie.icon 必须和 auth.icon 一致')
+  assert.equal((await FreePoolPlugin()).auth.icon, _internal.ICON)
 })
 
 // ------------------------------------------------------------- 模型表/路由 ----

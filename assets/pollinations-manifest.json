@@ -1,0 +1,22 @@
+{
+  "name": "pollinations.ai",
+  "short_name": "pollinations.ai",
+  "description": "Open infrastructure for generating text, images, audio, and video through a single API.",
+  "theme_color": "#e7e0d2",
+  "background_color": "#fef8eb",
+  "display": "standalone",
+  "start_url": "/",
+  "icons": [{
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

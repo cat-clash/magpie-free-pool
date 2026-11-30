@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.6.1 — 2026-12-01
+
+**图标换成四个源官网的 favicon**（原来用的是 `cdn.simpleicons.org/openai`，第三方图库的通用 OpenAI 图，跟这四个端点没关系）。
+
+- `tools/build_icon.py` 从 kilo.ai / llm7.io / pollinations.ai / ovhcloud.com 官网取图标，拼成 2×2（白底圆角底板），出 512 / 128 / 48 三档
+- 素材落位处理：kilo 官方图是「深色描边 + 半透明字形」→ 取 alpha 拉满成实心深灰字形；pollinations 官方黄在白底偏淡 → 压 15% 亮度；ovh 官方就是不透明蓝底方块 → 原样当 chip
+- 新增 `icon.mjs`（128px `data:image/png;base64,…`，约 14 KB），`auth.icon` 与 `package.json` 的 `magpie.icon` 共用同一串，测试断言两者一致
+- 图标全部内联（data URI），不依赖外网图床——magpie 宿主常跑在 `proxy=direct` 下，外链图标会加载不出来
+- 测试 **56/56**（新增 2 个图标用例）
+
 ## 0.6.0 — 2026-12-01
 
 **合卡：一张卡、一个 provider、四个源**（对齐姊妹插件 magpie-teleai 的合并做法）。

@@ -1,0 +1,39 @@
+# CHANGELOG
+
+## 0.6.0 — 2026-12-01
+
+**合卡：一张卡、一个 provider、四个源**（对齐姊妹插件 magpie-teleai 的合并做法）。
+
+- 只声明 **一个** provider `free-pool`（`FreePoolPlugin`），GUI 里不再出现 kilo-free / llm7-free / pollinations-free / ovh-free 四张卡
+- 四个匿名上游收进同一张卡的 `auth.loader()`，按模型名第一段（源名）分流：
+  - `free-pool/kilo-free/openrouter/free` → `api.kilo.ai/api/gateway`
+  - `free-pool/llm7-free/turbo` → `api.llm7.io/v1`
+  - `free-pool/pollinations-free/openai-fast` → `text.pollinations.ai/openai`
+  - `free-pool/ovh-free/…`（`enableOvh` 时）→ OVH Kepler
+- 模型表 key = `<源>/<模型>`，源前缀既是给人看的标签也是 loader 的路由键，无额外映射表
+- `GET …/models` 由本地快照合成，不再打上游
+- `usage` 一张卡列出四个源的额度窗口（label 带来源）
+- 风控不变：每源独立节奏闸 + 熔断桶（源之间互不拖累），跨端点共因闸照旧
+- 快照 / `health.mjs` / `polling.mjs` 格式完全兼容 0.5.x，无需迁移
+- **宿主兼容坑**：magpie 会把入口里每个函数导出当插件工厂调一遍，辅助函数全部收进 `_internal`（否则 `plugin add` 报 `TypeError: undefined is not an object (evaluating 'spec.baseUrl')`）
+- 升级后请清掉旧四张卡：`magpie provider rm kilo-free` / `llm7-free` / `pollinations-free` / `ovh-free`，然后 `magpie provider on free-pool`
+- 测试 **55/55**（新增 12 个合卡用例）；magpie 网关实测 4/4（三个源前缀各 200）
+
+## 0.5.0
+
+- 风控层 `risk.mjs`（移植自 magpie-marvis 0.8.x）：出站节奏闸（per-端点 minMs+jitter）、端点级熔断（fail-fast 合成 429 + retry-after，指数退避 1min→8h）、跨端点共因闸
+- OVH 匿名端点自 2026-11-27 起返回 403，默认关闭（`enableOvh` 打开）
+- seed 模型改为实测可用的（kilo 3 个、llm7 turbo、pollinations openai-fast、ovh 4 个）
+
+## 0.3.0
+
+- 质量感知：`quality` 0–1 分、`category` 错误分类（rate_limit/auth/payment/server/network）、`selectCandidates` 按新模型→高质量→付费排序、`proxyAlive` 代理存活回退
+- 26/26 测试
+
+## 0.2.0
+
+- 新增 pollinations 端点；`health.mjs` 动态健康检测（alive/suspect/dead 三态 + 连续失败阈值 + 快照原子写）；GitHub Actions 每小时探测；CONNECT 隧道代理
+
+## 0.1.0
+
+- kilo / llm7 / ovh 三个匿名端点，静态模型表

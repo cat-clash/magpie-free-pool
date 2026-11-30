@@ -3,12 +3,27 @@ import assert from 'node:assert/strict'
 
 import {
   FreePoolPlugin,
-  KiloFreePlugin,
-  Llm7FreePlugin,
-  PollinationsFreePlugin,
-  OvhFreePlugin,
+  PROVIDER_ID,
+  UNIFIED_NAME,
+  LEGACY_PROVIDER_IDS,
+  VERSION,
+  SPECS,
   _internal,
 } from './index.mjs'
+
+// magpie 的宿主会把入口里**每个函数导出**都当成插件工厂调一遍，所以路由/模型表这类
+// 辅助函数只能挂在 _internal 上（这不是风格问题：export 出去的 helper 会被当成工厂执行）。
+const {
+  modelTable,
+  mergedModels,
+  seedModels,
+  resolveModel,
+  retargetUrl,
+  tailOf,
+  modelOf,
+  modelsResponse,
+  resetSourceStates,
+} = _internal
 import {
   healthCheck,
   normalizeCatalog,
@@ -23,122 +38,295 @@ import {
   readSnapshot,
   DEFAULT_SNAPSHOT,
 } from './health.mjs'
+import { _resetRiskForTests } from './risk.mjs'
 import { runOnce } from './polling.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const EXPECTED = [
-  { id: 'kilo-free', name: 'Kilo Free', api: 'https://api.kilo.ai/api/gateway', models: ['kilo-auto/free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'] },
-  { id: 'llm7-free', name: 'LLM7 Free', api: 'https://api.llm7.io/v1', models: ['turbo'] },
-  { id: 'pollinations-free', name: 'Pollinations Free', api: 'https://text.pollinations.ai/openai', models: ['openai-fast'] },
-]
-
-// OVH 匿名已 403（需 OAuth token），默认不注册；显式 enableOvh 时才出现
-const OVH = { id: 'ovh-free', name: 'OVH Free', api: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1', models: ['Olala-v1.0-mini-7A1B'] }
+// 一张卡 = 一个 provider：v0.6.0 起插件只声明 free-pool 这一个 provider，
+// 源名（kilo-free / llm7-free / pollinations-free / ovh-free）退化成模型 id 的第一段。
 
 // ------------------------------------------------------------------ index ----
 
-test('SPECS registers the three usable providers by default', async () => {
+test('config 只注册一个 provider（一张卡），四个源都收在它的模型表里', async () => {
   const plugin = await FreePoolPlugin()
   assert.equal(typeof plugin.config, 'function')
   const cfg = {}
   await plugin.config(cfg)
-  assert.deepEqual(Object.keys(cfg.provider).sort(), EXPECTED.map((e) => e.id).sort())
-  for (const e of EXPECTED) {
-    const p = cfg.provider[e.id]
-    assert.equal(p.name, e.name)
-    assert.equal(p.npm, '@ai-sdk/openai-compatible')
-    assert.equal(p.api, e.api)
-    assert.ok(Object.keys(p.models).length > 0, `${e.id} needs seed models`)
+  assert.deepEqual(Object.keys(cfg.provider), [PROVIDER_ID], '插件层不再注册四个 provider')
+  const slot = cfg.provider[PROVIDER_ID]
+  assert.equal(slot.name, UNIFIED_NAME)
+  assert.equal(slot.npm, '@ai-sdk/openai-compatible')
+  assert.equal(typeof slot.api, 'string')
+  const ids = Object.keys(slot.models)
+  assert.ok(ids.length > 0, '需要 seed 兜底模型')
+  for (const src of ['kilo-free', 'llm7-free', 'pollinations-free']) {
+    assert.ok(ids.some((id) => id.startsWith(`${src}/`)), `${src} 的模型应带源前缀进同一张表`)
   }
 })
 
-test('OVH is opt-in because anonymous access now returns 403', async () => {
+test('旧的四张卡不再被注册（kilo-free / llm7-free / pollinations-free / ovh-free）', async () => {
+  const cfg = {}
+  await (await FreePoolPlugin()).config(cfg)
+  for (const legacy of LEGACY_PROVIDER_IDS) {
+    assert.equal(cfg.provider[legacy], undefined, `${legacy} 不该再作为 provider 注册`)
+  }
+})
+
+test('config 复用已存在的 free-pool 槽位，并且用户手改的字段不被覆盖', async () => {
+  const custom = { name: 'Mine', npm: '@ai-sdk/openai-compatible', api: 'http://localhost:1/v1', models: { 'mine/one': { name: 'Mine' } } }
+  const cfg = { provider: { [PROVIDER_ID]: custom } }
+  await (await FreePoolPlugin()).config(cfg)
+  assert.equal(cfg.provider[PROVIDER_ID].name, 'Mine')
+  assert.equal(cfg.provider[PROVIDER_ID].api, 'http://localhost:1/v1')
+  assert.ok(cfg.provider[PROVIDER_ID].models['mine/one'], '用户模型保留')
+  assert.ok(Object.keys(cfg.provider[PROVIDER_ID].models).length > 1, '动态模型合并进来')
+})
+
+test('OVH 默认不进模型表：匿名已 403，enableOvh 之后才出现', async () => {
   const off = {}
   await (await FreePoolPlugin()).config(off)
-  assert.equal(off.provider['ovh-free'], undefined, '默认不应注册 OVH')
+  assert.equal(Object.keys(off.provider[PROVIDER_ID].models).some((id) => id.startsWith('ovh-free/')), false)
 
   const on = {}
   await (await FreePoolPlugin({}, { enableOvh: true })).config(on)
-  assert.ok(on.provider['ovh-free'], 'enableOvh=true 时应注册')
-  assert.equal(on.provider['ovh-free'].name, OVH.name)
-  assert.ok(Object.keys(on.provider['ovh-free'].models).length > 0)
+  assert.ok(Object.keys(on.provider[PROVIDER_ID].models).some((id) => id.startsWith('ovh-free/')))
 })
 
-test('config uses ??= and preserves a user-supplied provider', async () => {
-  const plugin = await FreePoolPlugin()
-  const custom = { name: 'Mine', npm: '@ai-sdk/openai-compatible', api: 'http://localhost:1/v1', models: {} }
-  const cfg = { provider: { 'kilo-free': custom } }
-  await plugin.config(cfg)
-  assert.equal(cfg.provider['kilo-free'], custom)
-  assert.ok(cfg.provider['llm7-free'])
-  assert.ok(cfg.provider['pollinations-free'])
-})
-
-test('the four auth hooks expose one provider id each', async () => {
-  const pairs = [
-    [await KiloFreePlugin(), 'kilo-free'],
-    [await Llm7FreePlugin(), 'llm7-free'],
-    [await PollinationsFreePlugin(), 'pollinations-free'],
-    [await OvhFreePlugin({}, { enableOvh: true }), 'ovh-free'],
-  ]
-  for (const [plugin, id] of pairs) {
-    const auth = plugin.auth
-    assert.equal(auth.provider, id)
-    assert.equal(auth.methods.length, 1)
-    assert.equal(auth.methods[0].type, 'api')
-    assert.equal(typeof auth.loader, 'function')
-    assert.equal(typeof auth.usage, 'function')
-  }
-})
-
-test('authorize completes without a real key and loader uses a passthrough fetch', async () => {
-  const auth = (await KiloFreePlugin()).auth
+test('auth：一个 provider、一个匿名登录方式，authorize 不需要真 key', async () => {
+  const auth = (await FreePoolPlugin()).auth
+  assert.equal(auth.provider, PROVIDER_ID)
+  assert.equal(auth.methods.length, 1)
+  assert.equal(auth.methods[0].type, 'api')
+  assert.equal(typeof auth.loader, 'function')
+  assert.equal(typeof auth.usage, 'function')
   const result = await auth.methods[0].authorize()
   assert.equal(result.type, 'success')
-  assert.equal(result.key, 'anonymous')
+  assert.equal(result.key, 'anonymous') // BUG #3：顶层 key 必须有
+  assert.equal(result.provider, PROVIDER_ID)
+})
+
+test('usage：四个源的额度窗口合进一张卡，带来源 label，不编造 used/remaining', async () => {
+  const usage = await (await FreePoolPlugin()).auth.usage()
+  assert.ok(Array.isArray(usage.windows) && usage.windows.length >= 3)
+  for (const w of usage.windows) {
+    assert.equal('used' in w, false)
+    assert.equal('remaining' in w, false)
+    assert.ok(w.display)
+    assert.match(w.label, /Kilo Free|LLM7 Free|Pollinations Free|OVH Free/)
+  }
+  assert.ok(Array.isArray(usage.note) && usage.note.some((n) => /OVH/.test(n)), 'OVH 默认关要在卡上说明')
+})
+
+test('_internal 暴露合并元数据与遗留 provider 清单', () => {
+  assert.equal(_internal.PROVIDER_ID, 'free-pool')
+  assert.equal(_internal.LEGACY_PROVIDER_IDS.length, 4)
+  assert.equal(_internal.SPECS.length, 4)
+  assert.ok(_internal.ICON.startsWith('https://'))
+  assert.equal(VERSION, '0.6.0')
+})
+
+// ------------------------------------------------------------- 模型表/路由 ----
+
+const NOW = Date.parse('2026-12-01T06:00:00.000Z')
+
+function snapshotFixture(extra = {}) {
+  const fresh = new Date(NOW - 60_000).toISOString()
+  return {
+    checkedAt: fresh,
+    models: {
+      'kilo-free/openrouter/free': { provider: 'kilo-free', status: 'alive', name: 'Kilo Free · OpenRouter', limit: { context: 200000, output: 8192 }, tool_call: true, health: { checkedAt: fresh } },
+      'llm7-free/codestral-latest': { provider: 'llm7-free', status: 'alive', name: 'LLM7 Free · codestral-latest', limit: { context: 512000, output: 8192 }, health: { checkedAt: fresh } },
+      'pollinations-free/openai-fast': { provider: 'pollinations-free', status: 'suspect', name: 'Pollinations Free · openai-fast', limit: { context: 16000, output: 800 }, health: { checkedAt: fresh } },
+      'ovh-free/nemotron3-nano-30b': { provider: 'ovh-free', status: 'alive', name: 'OVH Free · nemotron', limit: { context: 131072 }, health: { checkedAt: fresh } },
+      'kilo-free/dead-one': { provider: 'kilo-free', status: 'dead', name: 'dead', health: { checkedAt: fresh } },
+      ...extra,
+    },
+  }
+}
+
+test('模型表：key = <源>/<模型>，同一张表容纳四个源，死链与未启用源被过滤', () => {
+  const table = modelTable(snapshotFixture(), { now: NOW })
+  assert.deepEqual(Object.keys(table).sort(), [
+    'kilo-free/openrouter/free',
+    'llm7-free/codestral-latest',
+    'pollinations-free/openai-fast',
+  ])
+  assert.equal(table['kilo-free/openrouter/free'].tool_call, true)
+})
+
+test('模型表：enableOvh 后 OVH 的模型才进表', () => {
+  const table = modelTable(snapshotFixture(), { now: NOW, enableOvh: true })
+  assert.ok(table['ovh-free/nemotron3-nano-30b'])
+})
+
+test('模型表：陈旧记录（>6h 未复检）不进表', () => {
+  const old = new Date(NOW - 8 * 60 * 60 * 1000).toISOString()
+  const snapshot = snapshotFixture({
+    'kilo-free/stale-one': { provider: 'kilo-free', status: 'alive', name: 'stale', health: { checkedAt: old } },
+  })
+  const table = modelTable(snapshot, { now: NOW })
+  assert.equal('kilo-free/stale-one' in table, false)
+})
+
+test('模型表：快照里某源全判死 → 不用 seed 顶替（宁缺毋滥）', () => {
+  const fresh = new Date(NOW - 1000).toISOString()
+  const snapshot = {
+    models: {
+      'llm7-free/x': { provider: 'llm7-free', status: 'dead', failures: 3, health: { checkedAt: fresh } },
+    },
+  }
+  const table = modelTable(snapshot, { now: NOW })
+  assert.equal(Object.keys(table).some((id) => id.startsWith('llm7-free/')), false)
+  assert.ok(Object.keys(table).some((id) => id.startsWith('kilo-free/')), '没探过的源仍然用 seed')
+})
+
+test('seedModels：每个 seed 都补上源前缀', () => {
+  const seeds = seedModels()
+  assert.ok(Object.keys(seeds).every((id) => /^(kilo|llm7|pollinations|ovh)-free\//.test(id)))
+  assert.ok(seeds['kilo-free/openrouter/free'])
+})
+
+test('resolveModel：模型名第一段就是源名，剥掉前缀就是上游模型名', () => {
+  assert.equal(resolveModel('llm7-free/codestral-latest').spec.id, 'llm7-free')
+  assert.equal(resolveModel('llm7-free/codestral-latest').upstreamId, 'codestral-latest')
+  assert.equal(resolveModel('kilo-free/openrouter/free').upstreamId, 'openrouter/free')
+})
+
+test('resolveModel：裸模型名走默认源并原样透传；OVH 未启用时不路由过去', () => {
+  const bare = resolveModel('gpt-oss:20b')
+  assert.equal(bare.spec.id, 'kilo-free')
+  assert.equal(bare.upstreamId, 'gpt-oss:20b')
+  assert.equal(resolveModel('ovh-free/x').spec.id, 'kilo-free', '默认关的源不该被路由命中')
+})
+
+test('retargetUrl / tailOf：只换 base，保留 /chat/completions 之类的尾巴', () => {
+  assert.equal(tailOf('https://api.kilo.ai/api/gateway/chat/completions'), '/chat/completions')
+  assert.equal(tailOf('https://api.kilo.ai/api/gateway/v1/models'), '/models')
+  assert.equal(
+    retargetUrl('https://api.kilo.ai/api/gateway/chat/completions', SPECS[1]),
+    'https://api.llm7.io/v1/chat/completions',
+  )
+})
+
+test('modelOf：从请求体取模型名，坏 JSON 返回空串', () => {
+  assert.equal(modelOf('{"model":"llm7-free/turbo"}'), 'llm7-free/turbo')
+  assert.equal(modelOf('not json'), '')
+  assert.equal(modelOf(''), '')
+})
+
+test('modelsResponse：本地合成的目录里就是带源前缀的 id', () => {
+  const res = modelsResponse({ 'kilo-free/openrouter/free': { limit: { context: 200000 } } })
+  return res.json().then((json) => {
+    assert.equal(json.object, 'list')
+    assert.equal(json.data[0].id, 'kilo-free/openrouter/free')
+  })
+})
+
+// --------------------------------------------------------------- loader ----
+
+// 一次 loader 请求：捕获真实 fetch 收到的 URL/body，验证按模型名分流
+async function callLoader(options, { model, url = 'https://api.kilo.ai/api/gateway/chat/completions', method = 'POST', body } = {}) {
+  resetSourceStates()
+  _resetRiskForTests()
+  const captured = []
   const originalFetch = globalThis.fetch
-  globalThis.fetch = async (u, i) => ({ ok: true, u, i })
+  globalThis.fetch = async (u, init) => {
+    captured.push({ url: String(u), init })
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
   try {
-    const loader = await auth.loader()
-    assert.equal(loader.baseURL, 'https://api.kilo.ai/api/gateway')
-    assert.equal(loader.apiKey, 'anonymous')
-    const seen = await loader.fetch('http://example.invalid/x', { method: 'GET' })
-    assert.equal(seen.ok, true)
+    const loader = await (await FreePoolPlugin({}, { pace: Object.fromEntries(SPECS.map((s) => [s.id, { minMs: 0, jitterMs: 0 }])), ...options })).auth.loader()
+    const res = await loader.fetch(url, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(method === 'GET' ? {} : { body: body ?? JSON.stringify({ model, messages: [{ role: 'user', content: 'hi' }] }) }),
+    })
+    return { res, captured, loader }
   } finally {
     globalThis.fetch = originalFetch
   }
+}
+
+test('loader：llm7 模型被改写到 llm7 的 baseUrl，body.model 去掉源前缀', async () => {
+  const { captured } = await callLoader({}, { model: 'llm7-free/codestral-latest' })
+  assert.equal(captured.length, 1)
+  assert.equal(captured[0].url, 'https://api.llm7.io/v1/chat/completions')
+  assert.equal(JSON.parse(captured[0].init.body).model, 'codestral-latest')
 })
 
-test('usage is static fair-use info with no fabricated values', async () => {
-  const makes = [
-    () => KiloFreePlugin(),
-    () => Llm7FreePlugin(),
-    () => PollinationsFreePlugin(),
-    () => OvhFreePlugin({}, { enableOvh: true }),
-  ]
-  for (const make of makes) {
-    const usage = await (await make()).auth.usage()
-    assert.ok(Array.isArray(usage.windows) && usage.windows.length > 0)
-    for (const w of usage.windows) {
-      assert.equal('used' in w, false)
-      assert.equal('remaining' in w, false)
-      assert.ok(w.display)
-    }
+test('loader：pollinations 模型改写到 pollinations 的 baseUrl', async () => {
+  const { captured } = await callLoader({}, { model: 'pollinations-free/openai-fast' })
+  assert.equal(captured[0].url, 'https://text.pollinations.ai/openai/chat/completions')
+  assert.equal(JSON.parse(captured[0].init.body).model, 'openai-fast')
+})
+
+test('loader：裸模型名走默认源，且不改写 body.model', async () => {
+  const { captured } = await callLoader({}, { model: 'kilo-auto/free' })
+  assert.equal(captured[0].url, 'https://api.kilo.ai/api/gateway/chat/completions')
+  assert.equal(JSON.parse(captured[0].init.body).model, 'kilo-auto/free')
+})
+
+test('loader：GET /models 本地合成，不打上游', async () => {
+  const { captured, res } = await callLoader({}, { method: 'GET', url: 'https://api.kilo.ai/api/gateway/v1/models' })
+  assert.equal(captured.length, 0, '目录查询不该出网')
+  const json = await res.json()
+  assert.equal(json.object, 'list')
+  assert.ok(json.data.length > 0)
+  assert.ok(json.data.every((m) => /^(kilo|llm7|pollinations)-free\//.test(m.id)))
+})
+
+test('loader：熔断打开时 fail-fast 合成 429 + retry-after，不发上游', async () => {
+  resetSourceStates()
+  _resetRiskForTests()
+  const originalFetch = globalThis.fetch
+  let called = 0
+  globalThis.fetch = async () => { called++; return new Response('{}', { status: 200 }) }
+  try {
+    const { getBreaker, bucketOf } = await import('./risk.mjs')
+    const br = getBreaker(bucketOf('llm7-free'), 'LLM7 Free')
+    br.reset()
+    br.trip('test')
+    const loader = await (await FreePoolPlugin({}, {
+      pace: Object.fromEntries(SPECS.map((s) => [s.id, { minMs: 0, jitterMs: 0 }])),
+    })).auth.loader()
+    const res = await loader.fetch('https://api.kilo.ai/api/gateway/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'llm7-free/codestral-latest', messages: [] }),
+    })
+    assert.equal(res.status, 429)
+    assert.ok(Number(res.headers.get('retry-after')) >= 1)
+    assert.equal(called, 0, '熔断期间不该出网')
+    br.reset()
+  } finally {
+    globalThis.fetch = originalFetch
+    _resetRiskForTests()
   }
 })
 
-test('OvhFreePlugin yields no auth unless enableOvh', async () => {
-  const off = await OvhFreePlugin({}, {})
-  assert.equal(off.auth, undefined, '默认不应提供 auth，否则 magpie 会显示 0 models 的空壳')
-  const on = await OvhFreePlugin({}, { enableOvh: true })
-  assert.equal(on.auth.provider, 'ovh-free')
+test('provider.models 钩子：有快照给动态表，无快照给 seed', async () => {
+  const withSnap = await FreePoolPlugin({}, { snapshot: snapshotFixture(), now: NOW })
+  const dyn = await withSnap.provider.models()
+  assert.deepEqual(Object.keys(dyn).sort(), [
+    'kilo-free/openrouter/free',
+    'llm7-free/codestral-latest',
+    'pollinations-free/openai-fast',
+  ])
+
+  const noSnap = await FreePoolPlugin({}, { snapshot: null })
+  const seeds = await noSnap.provider.models()
+  assert.ok(Object.keys(seeds).some((id) => id.startsWith('kilo-free/')))
+  assert.equal(noSnap.provider.id, PROVIDER_ID)
 })
 
-test('_internal exposes spec data for diagnostics', () => {
-  assert.equal(_internal.SPECS.length, 4)
-  assert.ok(_internal.ICON.startsWith('https://'))
+test('diagnostics 报出合并状态与遗留 provider 清单', async () => {
+  const diag = (await FreePoolPlugin()).diagnostics.snapshot()
+  assert.equal(diag.merged, true)
+  assert.equal(diag.provider, PROVIDER_ID)
+  assert.deepEqual(diag.disabled, ['ovh-free'])
+  assert.deepEqual(diag.legacyProviders, LEGACY_PROVIDER_IDS)
 })
 
 // ------------------------------------------------------------- normalize ----
@@ -390,7 +578,7 @@ test('runOnce with mocked fetch writes a snapshot', async () => {
 test('DEFAULT_SNAPSHOT points inside the plugin dir', () => {
   assert.ok(DEFAULT_SNAPSHOT.endsWith('free_pool_snapshot.json'))
 })
-// ------------------------------------------------ 新增：质量分与错误分类 ----
+// ------------------------------------------------ 质量分与错误分类 ----
 
 test('qualityScore: faster answers score higher, capped to 0..1', () => {
   assert.equal(qualityScore(0) > qualityScore(500), true)
@@ -438,7 +626,7 @@ test('probeModel: empty content is kept as alive but scored lower', async () => 
   assert.equal(h.quality, 0.4)
 })
 
-// ------------------------------------------------ 新增：候选排序 ----
+// ------------------------------------------------ 候选排序 ----
 
 test('selectCandidates: new free models first, then recently checked, paid last', () => {
   const now = Date.now()
@@ -474,21 +662,6 @@ test('selectCandidates: stale records jump the queue so old state gets refreshed
   assert.equal(picked[0].id, 'a/stale', '陈旧记录必须最先复探')
 })
 
-test('modelsFromSnapshot hides records that are stale', async () => {
-  const now = Date.now()
-  const snapshot = {
-    models: {
-      'kilo-free/fresh': { provider: 'kilo-free', status: 'alive', limit: { context: 8000 }, health: { checkedAt: new Date(now - 60_000).toISOString() } },
-      'kilo-free/stale': { provider: 'kilo-free', status: 'alive', limit: { context: 8000 }, health: { checkedAt: new Date(now - 8 * 60 * 60 * 1000).toISOString() } },
-    },
-  }
-  const cfg = {}
-  await (await FreePoolPlugin({}, { snapshot })).config(cfg)
-  const models = Object.keys(cfg.provider['kilo-free'].models)
-  assert.equal(models.includes('fresh'), true)
-  assert.equal(models.includes('stale'), false, '陈旧记录不应暴露给 magpie')
-})
-
 test('selectCandidates: respects maxProbes', () => {
   const unique = Array.from({ length: 20 }, (_, i) => ({ id: `a/m${String(i).padStart(2, '0')}` }))
   assert.equal(selectCandidates(unique, null, 5).length, 5)
@@ -513,7 +686,7 @@ test('healthCheck stores quality and category on each probed model', async () =>
   assert.equal(typeof entry.health.latencyMs, 'number')
 })
 
-// ------------------------------------------------ 新增：代理回退 ----
+// ------------------------------------------------ 代理回退 ----
 
 test('makeFetch: falls back to direct when the proxy port is dead', async () => {
   const r = await makeFetch('http://127.0.0.1:1') // 1 号端口必然不可连
@@ -534,7 +707,7 @@ test('makeFetch: no proxy configured stays direct', async () => {
   }
 })
 
-// ------------------------------------------------ 新增：源级探测配额 ----
+// ------------------------------------------------ 源级探测配额 ----
 
 test('healthCheck honours maxProbesPerRound per source', async () => {
   const capped = [

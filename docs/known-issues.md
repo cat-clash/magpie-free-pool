@@ -46,7 +46,7 @@ Stop-Process -Name magpie -Force
 ```powershell
 ((Get-Content 'C:\Users\c\.config\magpie\settings.json' -Raw | ConvertFrom-Json).proxy)
 # 期望 http://127.0.0.1:7897；出现 direct / proxy 即为复发
-& 'D:\magpie\magpie.com' provider test kilo-free 2>&1 | Select-String '✓|✗'
+& 'D:\magpie\magpie.com' provider test free-pool 2>&1 | Select-String '✓|✗'
 ```
 
 **`provider test` 出 `no answer in 10s` 时，先查这个字段，不要怀疑端点死了。**
@@ -70,11 +70,13 @@ Stop-Process -Name magpie -Force
 
 ## 端点侧已知状态（2026-11-27 实测）
 
-| provider | 状态 | 说明 |
+> 0.6.0 起这些名字是**模型 id 前缀**（源名），不再是 provider；provider 只有一个 `free-pool`。
+
+| 源（模型 id 前缀） | 状态 | 说明 |
 |---|---|---|
-| `kilo-free` | 可用 | 本地代理下 `✓ chat 1469–2058 ms`；免费额度 ~200 req/hr/IP，连续压测会 429 |
-| `pollinations-free` | 可用 | `✓ chat 801 ms`；每 IP 1 并发、≥45s 间隔、≤100 回复/天 |
-| `llm7-free` | 间歇 | 本地代理出口 IP 常 `ECONNRESET`；CI（海外 runner）能探到 alive |
-| `ovh-free` | 需 token | 匿名 403，要求 OAuth token；CI 早期仍能命中 4 个 alive，按出口 IP 而定 |
+| `kilo-free/` | 可用 | 本地代理下 `✓ chat 1469–2058 ms`；免费额度 ~200 req/hr/IP，连续压测会 429 |
+| `pollinations-free/` | 可用 | `✓ chat 801 ms`；每 IP 1 并发、≥45s 间隔、≤100 回复/天 |
+| `llm7-free/` | 间歇 | 本地代理出口 IP 常 `ECONNRESET`；CI（海外 runner）能探到 alive |
+| `ovh-free/`（默认关） | 需 token | 匿名 403，要求 OAuth token；CI 早期仍能命中 4 个 alive，按出口 IP 而定 |
 
 这些都会随时间变化——这正是每小時健康检测存在的意义：不猜，实测。

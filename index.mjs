@@ -1,21 +1,43 @@
-// magpie-free-pool v2 — 动态免费 API 池（参考 AutoMergePublicNodes 架构）
+// magpie-free-pool v0.6.0 — 一张卡、一个 provider、四个匿名源
 //
-// 变化（相对 v1）：
-//   - kilo 网关本身是 OpenRouter 风格聚合器，/models 返回 19 个免费模型（含 gpt/kimi/claude 降级档）
-//   - 新增 health.mjs：每小时抓取 /models → 匿名 chat 探测 → 剔除死项 → 发现新模型 → 原子写快照
-//   - config hook 优先读快照里的 alive 模型；快照未生成时用 seedModels 兜底
-//   - 每导出函数仍是独立 plugin（magpie 的 provider id = auth.provider）
+// 为什么要合并（与姊妹插件 magpie-teleai 同一个理由）：
+//   magpie 的 GUI **一张卡 = 一个 provider**，`provider set` 没有任何「合卡」键。
+//   v0.5.x 把四个匿名端点各声明成一个 provider（kilo-free / llm7-free /
+//   pollinations-free / ovh-free），于是模型面板里四张卡、四份模型表，用户要自己记
+//   「哪个模型属于哪张卡」。v0.6.0 只声明 **一个** provider（`free-pool`），把四个上游
+//   藏在它的 loader 里按模型名前缀分流：
 //
-// 四个公共匿名端点：
+//     free-pool/kilo-free/openrouter/free            → api.kilo.ai/api/gateway
+//     free-pool/llm7-free/codestral-latest           → api.llm7.io/v1
+//     free-pool/pollinations-free/openai-fast        → text.pollinations.ai/openai
+//     free-pool/ovh-free/nemotron3-nano-30b          → oai.endpoints.kepler.ai.cloud.ovh.net/v1
+//
+//   模型 id 的**第一段就是源名**：既是给人看的标签，也是 loader 的路由键（无需额外映射表）。
+//   源名（SPECS.id）保持不变，因此 free_pool_snapshot.json / health.mjs / polling.mjs
+//   的格式完全兼容——这次只改「插件层如何暴露」，不改探测流水线。
+//
+// 四个公共匿名端点（都不校验 Authorization，插件只发占位 key）：
 //   kilo-free         -> https://api.kilo.ai/api/gateway       （主动态源，19 免费模型）
 //   llm7-free         -> https://api.llm7.io/v1                （86 模型，tier=turbo 匿名可用）
-//   pollinations-free -> https://text.pollinations.ai/openai   （匿名，gpt-oss-20b， daily 限流）
-//   ovh-free          -> https://oai.endpoints.kepler.ai.cloud.ovh.net/v1 （匿名额度按 IP/年）
+//   pollinations-free -> https://text.pollinations.ai/openai   （匿名，gpt-oss-20b，daily 限流）
+//   ovh-free          -> https://oai.endpoints.kepler.ai.cloud.ovh.net/v1 （匿名已 403，需 OAuth，默认关）
 
 import { aliveModelIds, readSnapshot, DEFAULT_SNAPSHOT } from './health.mjs'
 import { bucketOf, createPacing, getBreaker, shouldGate } from './risk.mjs'
 
 const ICON = 'https://cdn.simpleicons.org/openai'
+const SDK = '@ai-sdk/openai-compatible'
+
+/** 合并后唯一的 provider id（= 卡片 id = auth.provider = 模型 id 的第一段）。 */
+export const PROVIDER_ID = 'free-pool'
+/** 卡片标题。 */
+export const UNIFIED_NAME = 'Free Pool · 匿名免费池'
+/** v0.5.x 遗留的 provider id：升级后要 `magpie provider rm` 掉，否则旧卡还挂在面板上。 */
+export const LEGACY_PROVIDER_IDS = ['kilo-free', 'llm7-free', 'pollinations-free', 'ovh-free']
+/** 没有源前缀的模型请求（宿主直呼裸模型名）默认丢给哪个源。 */
+export const DEFAULT_SOURCE_ID = 'kilo-free'
+/** 插件版本（合并层：卡片与模型一起收成一个 provider 的那一版）。 */
+export const VERSION = '0.6.0'
 
 // 出网节奏：匿名端点按出口 IP 计费/限流，硬性 per-IP 规则（pollinations ≥45s、OVH ~2RPM）
 // 必须尊重，否则一连串请求把 IP 干进冷却 → "总是限流"。minMs/jitterMs 可被 FREEPOOL_PACE_*
@@ -27,7 +49,8 @@ function paceConfig(spec) {
   }
 }
 
-// 源定义（health.mjs 用）。seedModels 是快照缺失时的兜底。
+// 源定义（health.mjs / polling.mjs 用）。seedModels 是快照缺失时的兜底。
+// 注意：这里的 id 是**源**名，不再是 provider 名；合并后它们只出现在模型 id 的第一段。
 export const SPECS = [
   {
     id: 'kilo-free',
@@ -78,7 +101,7 @@ export const SPECS = [
     name: 'OVH Free',
     // 2026-11-27 起匿名调用返回 403 "authentication failed, generate a new token at
     // https://kepler.ai.cloud.ovh.net/v1/oauth/ovh/authorize"——纯匿名已不可用。
-    // 默认不注册，避免用户在 magpie 里点到就报错；需要时把 options.enableOvh 设为 true。
+    // 默认不进模型表，避免用户在 magpie 里点到就报错；需要时把 options.enableOvh 设为 true。
     defaultDisabled: true,
     api: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
     baseUrl: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
@@ -105,21 +128,30 @@ function specById(id) {
   return SPECS.find((s) => s.id === id)
 }
 
-// 从快照构造某 provider 的 models 表；过滤掉带 provider 前缀以外的项
+/** 当前启用的源（OVH 默认关）。 */
+function enabledSources(options = {}) {
+  return SPECS.filter((spec) => !spec.defaultDisabled || options.enableOvh === true)
+}
+
 // 快照里超过这么久没被复检的模型不再暴露。免费端点的可用性按小时变，
 // 一条 8 小时前的 alive 记录很可能已经 429/403——与其让用户点了报错，不如先藏起来。
 export const STALE_MS = 6 * 60 * 60 * 1000
 
-function modelsFromSnapshot(snapshot, spec, { now = Date.now(), staleMs = STALE_MS } = {}) {
+/**
+ * 从快照构造**合并后**的模型表：key = `<源名>/<模型名>`（= magpie 模型 id 的第二段），
+ * 这样模型 id 自带路由信息，loader 不需要任何额外映射。
+ */
+function mergedModels(snapshot, { now = Date.now(), staleMs = STALE_MS, sources = SPECS } = {}) {
   const out = {}
+  if (!snapshot) return out
+  const byId = new Map(sources.map((s) => [s.id, s]))
   for (const [fullId, m] of aliveModelIds(snapshot)) {
-    if (m.provider !== spec.id) continue
+    const spec = byId.get(m.provider)
+    if (!spec) continue // 未启用的源（如默认关掉的 OVH）不进表
     // 陈旧记录不暴露：checkedAt 太老的模型不再进模型表
     const checked = Date.parse(m.health?.checkedAt ?? '')
     if (Number.isFinite(checked) && now - checked > staleMs) continue
-    const prefix = `${spec.id}/`
-    const shortId = fullId.startsWith(prefix) ? fullId.slice(prefix.length) : fullId
-    out[shortId] = {
+    out[fullId] = {
       name: m.name,
       limit: m.limit,
       ...(m.tool_call ? { tool_call: true } : {}),
@@ -137,10 +169,113 @@ function hasOnlyDead(snapshot, spec) {
   return entries.every(([, m]) => m.status === 'dead')
 }
 
-function seedModels(spec) {  return Object.fromEntries(
-    Object.entries(spec.seedModels).map(([id, def]) => [id, { ...def }]),
-  )
+/** 某个源的 seed 模型，key 补上源前缀（`kilo-free/kilo-auto/free`）。 */
+function seedModels(sources = SPECS) {
+  const out = {}
+  for (const spec of sources) {
+    for (const [id, def] of Object.entries(spec.seedModels ?? {})) {
+      out[`${spec.id}/${id}`] = { ...def }
+    }
+  }
+  return out
 }
+
+/**
+ * 合并后的完整模型表：以快照为准；某源完全没有存活记录时用 seed 兜底；
+ * 快照里该源全判死则整源隐藏（宁缺毋滥，避免"点了就报错"）。
+ */
+function modelTable(snapshot, options = {}) {
+  const sources = enabledSources(options)
+  const dynamic = mergedModels(snapshot, { now: options.now, staleMs: options.staleMs, sources })
+  const out = {}
+  for (const spec of sources) {
+    const own = Object.entries(dynamic).filter(([id]) => id.startsWith(`${spec.id}/`))
+    if (own.length) {
+      for (const [id, def] of own) out[id] = def
+      continue
+    }
+    if (snapshot && hasOnlyDead(snapshot, spec)) continue
+    for (const [id, def] of Object.entries(spec.seedModels ?? {})) out[`${spec.id}/${id}`] = { ...def }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- 路由 ----
+
+/**
+ * 把 magpie 传来的模型 id（`<源名>/<模型名>`）解析成 (源, 上游模型名)。
+ * 没有源前缀时：默认源 + 原文透传（兼容宿主直呼裸模型名的老用法）。
+ */
+function resolveModel(modelId, options = {}) {
+  const id = String(modelId ?? '').trim()
+  const sources = enabledSources(options)
+  for (const spec of sources) {
+    const prefix = `${spec.id}/`
+    if (id.startsWith(prefix)) return { spec, upstreamId: id.slice(prefix.length) }
+  }
+  const fallback = sources.find((s) => s.id === DEFAULT_SOURCE_ID) ?? sources[0] ?? SPECS[0]
+  return { spec: fallback, upstreamId: id }
+}
+
+// OpenAI 兼容端点被 host 追加的尾巴，用来把请求改投到别的源时保留路径。
+const API_TAIL = /\/(chat\/completions|completions|models)$/i
+
+function tailOf(url) {
+  const m = String(url ?? '').match(API_TAIL)
+  return m ? m[0] : '/chat/completions'
+}
+
+/** 把 incoming URL 的路径尾巴接到目标源的 baseUrl 上。 */
+function retargetUrl(input, spec) {
+  const raw = typeof input === 'string' ? input : (input && input.url) || String(input)
+  return `${String(spec.baseUrl).replace(/\/+$/, '')}${tailOf(raw)}`
+}
+
+function headerObject(headers) {
+  const out = {}
+  if (!headers) return out
+  if (typeof headers.forEach === 'function' && !Array.isArray(headers)) {
+    headers.forEach((v, k) => (out[k] = v))
+    return out
+  }
+  for (const [k, v] of Object.entries(headers)) out[k] = Array.isArray(v) ? v.join(', ') : String(v)
+  return out
+}
+
+function bodyText(init) {
+  const b = init?.body
+  if (typeof b === 'string') return b
+  if (b instanceof Uint8Array) return new TextDecoder().decode(b)
+  if (b instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(b))
+  return ''
+}
+
+/** 从请求体里取 model 字段；取不到返回空串。 */
+function modelOf(text) {
+  if (!text) return ''
+  try {
+    const json = JSON.parse(text)
+    return typeof json?.model === 'string' ? json.model : ''
+  } catch {
+    return ''
+  }
+}
+
+/** GET /models 的合并目录（宿主偶尔会问，直接给本地事实，不打上游）。 */
+function modelsResponse(table) {
+  const data = Object.entries(table).map(([id, m]) => ({
+    id,
+    object: 'model',
+    owned_by: 'magpie-free-pool',
+    ...(m.limit ? { context_length: m.limit.context } : {}),
+  }))
+  return new Response(JSON.stringify({ object: 'list', data }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+// ---------------------------------------------------------------- 风控 ----
 
 // 熔断 fail-fast 的合成 429：带 retry-after（剩余冷却，clamp 到 300s），让 magpie 短暂
 // rest 该账号后重试，而不是对它连试 7 次。匿名端点无账号池可轮换，fail-fast 的意义是
@@ -161,12 +296,92 @@ function riskGateResponse(endpoint, retryAfterMs) {
   return new Response(body, { status: 429, statusText: 'Too Many Requests', headers })
 }
 
-function anonymousAuth(spec, options = {}) {
+// 每个源一套节奏闸 + 熔断桶（源之间互不拖累：pollinations 慢不该卡住 kilo）
+const sourceStates = new Map()
+function sourceState(spec, options = {}) {
+  let st = sourceStates.get(spec.id)
+  if (!st) {
+    const override = options.pace?.[spec.id] ?? {}
+    st = { bucket: bucketOf(spec.id), pacing: createPacing({ ...paceConfig(spec), ...override }) }
+    sourceStates.set(spec.id, st)
+  }
+  return st
+}
+
+/** 测试/诊断用：清掉进程级节奏闸与熔断桶缓存。 */
+function resetSourceStates() {
+  sourceStates.clear()
+}
+
+// ---------------------------------------------------------------- auth ----
+
+function anonymousAuth(options = {}) {
   const key = options.anonymousKey || 'anonymous'
-  const bucket = bucketOf(spec.id)
-  const pacing = createPacing(paceConfig(spec))
+
+  const loader = async () => ({
+    // 名义 baseURL：真正的上游由 fetch 按模型名前缀改写（见 retargetUrl）
+    baseURL: (enabledSources(options)[0] ?? SPECS[0]).api,
+    apiKey: key,
+    async fetch(input, init = {}) {
+      const rawUrl = typeof input === 'string' ? input : (input && input.url) || String(input)
+      const method = String(init.method || (input && input.method) || 'GET').toUpperCase()
+      const text = bodyText(init)
+      const modelId = modelOf(text)
+
+      // ① 目录查询：本地合成，不打上游（合并表就是事实）
+      if (method === 'GET' && /\/models$/.test(rawUrl.split('?')[0])) {
+        const snapshot = options.snapshot ?? (await readSnapshot(options.snapshotPath ?? DEFAULT_SNAPSHOT))
+        return modelsResponse(modelTable(snapshot, options))
+      }
+
+      // ② 按模型名第一段选源
+      const { spec, upstreamId } = resolveModel(modelId, options)
+      const st = sourceState(spec, options)
+
+      // ③ 熔断 fail-fast：该源（或跨源共因判定为 IP 被封）在冷却 → 不发上游
+      const gate = shouldGate(st.bucket, spec.name)
+      if (gate.gate) return riskGateResponse(spec.id, gate.retryAfterMs)
+
+      // ④ 节奏闸：按端点硬性 per-IP 间隔 + 抖动，出网前拉开节奏
+      try {
+        await st.pacing.paceWait(spec.id)
+      } catch {
+        /* 节奏闸失败不影响请求 */
+      }
+
+      // ⑤ 改写到目标源：URL 换成该源的 baseUrl，body 里的 model 去掉源前缀
+      const headers = headerObject(init.headers ?? (input && input.headers))
+      delete headers['content-length']
+      delete headers['Content-Length']
+      let body = init.body
+      if (text && modelId && upstreamId !== modelId) {
+        try {
+          const json = JSON.parse(text)
+          json.model = upstreamId
+          body = JSON.stringify(json)
+          headers['content-type'] = headers['content-type'] || 'application/json'
+        } catch {
+          body = text
+        }
+      }
+      const res = await fetch(retargetUrl(rawUrl, spec), {
+        ...init,
+        method,
+        headers,
+        ...(method === 'GET' || method === 'HEAD' ? {} : { body }),
+      })
+
+      // ⑥ 熔断记录：2xx 清零；任何非 2xx（429/402/403/5xx）都是匿名端点的风险信号
+      if (res) {
+        if (res.status >= 200 && res.status < 300) gate.breaker.record(true)
+        else gate.breaker.record(false)
+      }
+      return res
+    },
+  })
+
   return {
-    provider: spec.id,
+    provider: PROVIDER_ID,
     icon: ICON,
     maxConcurrency: 4,
     methods: [
@@ -175,87 +390,106 @@ function anonymousAuth(spec, options = {}) {
         label: 'No key needed (anonymous)',
         placeholder: 'unused',
         async authorize() {
-          return { type: 'success', key, metadata: { provider: spec.id, note: spec.note } }
+          return {
+            type: 'success',
+            key,
+            provider: PROVIDER_ID,
+            metadata: {
+              provider: PROVIDER_ID,
+              note: enabledSources(options).map((s) => `${s.id}: ${s.note}`).join(' / '),
+            },
+          }
         },
       },
     ],
-    async loader() {
-      return {
-        baseURL: spec.api,
-        apiKey: key,
-        async fetch(input, init) {
-          // ① 熔断 fail-fast：端点（或跨端点共因判定为 IP 被封）在冷却 → 不发上游。
-          const gate = shouldGate(bucket, spec.name)
-          if (gate.gate) {
-            return riskGateResponse(spec.id, gate.retryAfterMs)
-          }
-          // ② 节奏闸：按端点硬性 per-IP 间隔 + 抖动，出网前拉开节奏。
-          try {
-            await pacing.paceWait(spec.id)
-          } catch {
-            /* 节奏闸失败不影响请求 */
-          }
-          const res = await fetch(input, init)
-          // 熔断记录：2xx 清零；任何非 2xx（429/402/403/5xx）都是匿名端点的风险信号，累积。
-          if (res) {
-            if (res.status >= 200 && res.status < 300) gate.breaker.record(true)
-            else gate.breaker.record(false)
-          }
-          return res
-        },
-      }
-    },
+    loader,
+    // 一张卡里列四个源的额度窗口：label 前缀写明来源，数值仍只填上游公布的事实
     async usage() {
-      return { plan: 'Anonymous / fair use', windows: spec.windows.map((w) => ({ ...w })) }
+      const sources = enabledSources(options)
+      const windows = sources.flatMap((spec) =>
+        spec.windows.map((w) => ({ ...w, label: `${spec.name} · ${w.name}` })),
+      )
+      const note = sources.map((s) => `${s.name}：${s.note}`)
+      if (options.enableOvh !== true) {
+        note.push('OVH Free 默认关闭（匿名已 403，需自备 OAuth token）：把插件选项 enableOvh 设为 true 才会出现在模型表里。')
+      }
+      return { plan: 'Anonymous / fair use', windows, note }
     },
   }
 }
 
-/** config hook：注册 provider，models 来自快照（动态）或 seed（兜底）。 */
-export const FreePoolPlugin = async ({ client } = {}, options = {}) => ({
-  config: async (cfg) => {
-    cfg.provider ??= {}
-    const snapshot = options.snapshot ?? (await readSnapshot(options.snapshotPath ?? DEFAULT_SNAPSHOT))
-    for (const spec of SPECS) {
-      // 用户自定义优先，绝不覆盖
-      if (cfg.provider[spec.id]) continue
-      // 默认关闭的源（如 OVH：匿名已 403 需 OAuth）不注册，除非显式打开
-      if (spec.defaultDisabled && options.enableOvh !== true) continue
-      const dynamic = snapshot ? modelsFromSnapshot(snapshot, spec) : {}
-      const models = Object.keys(dynamic).length ? dynamic : seedModels(spec)
-      // 快照里有该源但全被判死（且不是缺少快照的情况）→ 不再用 seed 顶替，避免"点了就报错"
-      if (snapshot && !Object.keys(dynamic).length && hasOnlyDead(snapshot, spec)) continue
-      cfg.provider[spec.id] = {
-        name: spec.name,
-        npm: '@ai-sdk/openai-compatible',
-        api: spec.api,
-        models,
-        options: {},
-      }
-    }
-  },
-})
+// ---------------------------------------------------------------- plugin ----
 
-/** provider hook：可选的动态 models 刷新（magpie 支持 provider.models 钩子时生效） */
-export const FreePoolModelsPlugin = async ({ client } = {}, options = {}) => ({
-  provider: {
-    id: 'kilo-free',
-    async models(provider) {
-      const snapshot = options.snapshot ?? (await readSnapshot(options.snapshotPath ?? DEFAULT_SNAPSHOT))
-      if (!snapshot) return provider.models
-      const dynamic = modelsFromSnapshot(snapshot, specById('kilo-free'))
-      return Object.keys(dynamic).length ? dynamic : provider.models
+/** 合并插件：一个 provider = 一张卡；四个匿名源藏在 loader 里按模型名前缀分流。 */
+export const FreePoolPlugin = async ({ client } = {}, options = {}) => {
+  const read = async () => options.snapshot ?? (await readSnapshot(options.snapshotPath ?? DEFAULT_SNAPSHOT))
+
+  return {
+    config: async (cfg) => {
+      if (!cfg || typeof cfg !== 'object') return
+      cfg.provider = cfg.provider && typeof cfg.provider === 'object' ? cfg.provider : {}
+      const slot = (cfg.provider[PROVIDER_ID] = cfg.provider[PROVIDER_ID] ?? {})
+      const snapshot = await read()
+      const dynamic = modelTable(snapshot, options)
+      slot.name ??= UNIFIED_NAME
+      slot.npm ??= SDK
+      // 名义 api：真正的 base 由 loader 按模型名改写，这里只是卡片上显示的值
+      slot.api ??= (enabledSources(options)[0] ?? SPECS[0]).api
+      slot.options ??= {}
+      // 快照动态表优先，用户手工加的模型不会被抹掉
+      slot.models = { ...dynamic, ...(slot.models || {}) }
     },
-  },
-})
-
-export const KiloFreePlugin = async ({ client } = {}, options = {}) => ({ auth: anonymousAuth(SPECS[0], options) })
-export const Llm7FreePlugin = async ({ client } = {}, options = {}) => ({ auth: anonymousAuth(SPECS[1], options) })
-export const PollinationsFreePlugin = async ({ client } = {}, options = {}) => ({ auth: anonymousAuth(SPECS[2], options) })
-// OVH 匿名已 403：默认不提供 auth，provider 就不会出现在 magpie 里（否则会显示 0 models 的空壳）。
-export const OvhFreePlugin = async ({ client } = {}, options = {}) => {
-  if (options.enableOvh !== true) return {}
-  return { auth: anonymousAuth(SPECS[3], options) }
+    auth: anonymousAuth(options),
+    provider: {
+      id: PROVIDER_ID,
+      async models(current) {
+        const dynamic = modelTable(await read(), options)
+        if (!Object.keys(dynamic).length) {
+          const base = current?.models && typeof current.models === 'object' ? current.models : {}
+          return Object.keys(base).length ? base : seedModels(enabledSources(options))
+        }
+        return dynamic
+      },
+    },
+    diagnostics: {
+      snapshot() {
+        const sources = enabledSources(options)
+        return {
+          provider: PROVIDER_ID,
+          version: VERSION,
+          merged: true,
+          sources: sources.map((s) => ({ id: s.id, name: s.name, api: s.api, enabled: true })),
+          disabled: SPECS.filter((s) => !sources.includes(s)).map((s) => s.id),
+          legacyProviders: LEGACY_PROVIDER_IDS,
+        }
+      },
+    },
+  }
 }
 
-export const _internal = { SPECS, ICON, modelsFromSnapshot, seedModels, anonymousAuth, specById, paceConfig, riskGateResponse }
+export const _internal = {
+  SPECS,
+  ICON,
+  SDK,
+  PROVIDER_ID,
+  UNIFIED_NAME,
+  LEGACY_PROVIDER_IDS,
+  DEFAULT_SOURCE_ID,
+  VERSION,
+  mergedModels,
+  modelTable,
+  seedModels,
+  hasOnlyDead,
+  anonymousAuth,
+  specById,
+  enabledSources,
+  paceConfig,
+  riskGateResponse,
+  resolveModel,
+  retargetUrl,
+  tailOf,
+  modelOf,
+  modelsResponse,
+  sourceState,
+  resetSourceStates,
+}

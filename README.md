@@ -1,18 +1,34 @@
 # magpie-free-pool
 
-把 **免注册、免 key、免实名、免绑卡** 的 OpenAI 兼容端点塞进 magpie 模型池，并带一个**每小时自动健康检测**：失效模型自动剔除，新上架的免费模型自动接入。
+把 **免注册、免 key、免实名、免绑卡** 的四个 OpenAI 兼容端点合并成 **一张卡** 塞进 magpie 模型池，并带一个**每小时自动健康检测**：失效模型自动剔除，新上架的免费模型自动接入。
+
+> **0.6.0 起：一张卡、一个 provider。** magpie 的 GUI 是「一张卡 = 一个 provider」，所以 v0.5 那种「每个端点一个 provider」会让面板挂四张卡、四份模型表。现在插件只声明 **一个** provider `free-pool`，四个上游藏在它的 loader 里按模型名第一段分流——卡是一张，模型是一张表，源是表里的前缀。
 
 架构参考 [chengaopan/AutoMergePublicNodes](https://github.com/chengaopan/AutoMergePublicNodes) 的「多源抓取 → 归一化 → 去重 → 校验 → 定时产物 → CI 提交」流水线；区别在于判活标准是**真发一次 chat 看能不能回话**，而不是只看 TCP 通不通——`airforce`、`inference.net`、`chutes` 都是 `/models` 200 但 chat 401/402 的反例。
 
-## 三个默认端点
+## 一张卡里装着四个源
 
-| provider id | base URL | 模型规模 | 匿名限制 |
+模型 id 形如 `free-pool/<源>/<模型>`，**第一段就是源名**，既是给人看的标签也是 loader 的路由键：
+
+| 源（模型 id 前缀） | base URL | 模型规模 | 匿名限制 |
 | --- | --- | --- | --- |
-| `kilo-free` | `https://api.kilo.ai/api/gateway` | ~460 个，19 个标 `isFree` | ~200 请求/小时/IP |
-| `llm7-free` | `https://api.llm7.io/v1` | ~74 个，`tier=turbo` 匿名可用 | 未公布 |
-| `pollinations-free` | `https://text.pollinations.ai/openai` | 1 个（gpt-oss-20b） | 同 IP 1 并发、间隔 ≥45s、100 次/天 |
+| `kilo-free/` | `https://api.kilo.ai/api/gateway` | ~460 个，19 个标 `isFree` | ~200 请求/小时/IP |
+| `llm7-free/` | `https://api.llm7.io/v1` | ~74 个，`tier=turbo` 匿名可用 | 未公布 |
+| `pollinations-free/` | `https://text.pollinations.ai/openai` | 1 个（gpt-oss-20b） | 同 IP 1 并发、间隔 ≥45s、100 次/天 |
+| `ovh-free/`（默认关） | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` | ~26 个 | ~2 请求/分钟/IP/模型 |
 
-三个端点都不校验 `Authorization`，插件用占位 key `anonymous`。
+四个端点都不校验 `Authorization`，插件用占位 key `anonymous`。一个 provider 一个登录方式，一次 `plugin login free-pool` 就够。
+
+调用链：
+
+```
+宿主 → free-pool/kilo-free/openrouter/free          → api.kilo.ai/api/gateway/chat/completions   (model=openrouter/free)
+       free-pool/llm7-free/codestral-latest         → api.llm7.io/v1/chat/completions            (model=codestral-latest)
+       free-pool/pollinations-free/openai-fast      → text.pollinations.ai/openai/chat/completions (model=openai-fast)
+```
+
+裸模型名（不带源前缀）按老习惯落到 `kilo-free`，原样透传。
+
 
 ## 防限流（0.5.0，移植自 magpie-marvis 0.8 的风控体系）
 
@@ -46,26 +62,34 @@ resetAllBreakers() // 手动解除所有冷却
 
 ### OVH 默认关闭
 
-`ovh-free` 从 2026-11-27 起匿名调用返回 **403 authentication failed**，要求自备 OAuth token（`https://kepler.ai.cloud.ovh.net/v1/oauth/ovh/authorize`）。纯匿名已不可用，所以**默认不注册**，避免在 magpie 里点到就报错。
+`ovh-free/` 从 2026-11-27 起匿名调用返回 **403 authentication failed**，要求自备 OAuth token（`https://kepler.ai.cloud.ovh.net/v1/oauth/ovh/authorize`）。纯匿名已不可用，所以默认**不进模型表**，避免在 magpie 里点到就报错。
 
-需要时打开：
+需要时打开（模型表里随即出现 `ovh-free/…` 前缀的模型，仍走同一张卡）：
 
 ```sh
 magpie plugin options github:cat-clash/magpie-free-pool '{"enableOvh":true}'
-echo anonymous | magpie plugin login ovh-free
 ```
 
-## 安装
+## 安装 / 从 0.5.x 升级
 
 ```sh
 magpie plugin add github:cat-clash/magpie-free-pool
-echo anonymous | magpie plugin login kilo-free
-echo anonymous | magpie plugin login llm7-free
-echo anonymous | magpie plugin login pollinations-free
-magpie plugin list
+echo anonymous | magpie plugin login free-pool
+magpie plugin list          # 只应看到一行 free-pool
 ```
 
-模型 id 形如 `kilo-free/kilo-auto/free`。
+从 0.5.x 升上来的机器，`providers.json` 里还留着四张旧卡，删掉它们才是真的「合卡」：
+
+```sh
+magpie provider rm kilo-free
+magpie provider rm llm7-free
+magpie provider rm pollinations-free
+magpie provider rm ovh-free
+magpie provider on free-pool    # 动过 plugin/provider 之后都要补这一条
+```
+
+模型 id 从 `kilo-free/kilo-auto/free` 变成 `free-pool/kilo-free/kilo-auto/free`（宿主里存过的旧模型名要按新 id 重选一次）。
+
 
 ## 每小时自动体检
 
@@ -109,8 +133,10 @@ Node 原生 `fetch` 和 bun **都不读** `HTTPS_PROXY`。中国大陆直连这�
 ## 测试
 
 ```sh
-node --test    # 26 个用例，全程 mock fetch，不访问外网
+node --test    # 46 个用例，全程 mock fetch，不访问外网
 ```
+
+其中 12 个专门盯「合卡」这件事：只注册一个 provider、模型表 key 带源前缀、按模型名分流改写 URL/body、`GET /models` 本地合成、OVH 默认不进表、熔断 fail-fast 不出网。
 
 ## 与 AutoMergePublicNodes 的对应
 

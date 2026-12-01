@@ -40,7 +40,7 @@ export const LEGACY_PROVIDER_IDS = ['kilo-free', 'llm7-free', 'pollinations-free
 /** 没有源前缀的模型请求（宿主直呼裸模型名）默认丢给哪个源。 */
 export const DEFAULT_SOURCE_ID = 'kilo-free'
 /** 插件版本（合并层：卡片与模型一起收成一个 provider 的那一版）。 */
-export const VERSION = '0.6.3'
+export const VERSION = '0.6.4'
 
 // 出网节奏：匿名端点按出口 IP 计费/限流，硬性 per-IP 规则（pollinations ≥45s、OVH ~2RPM）
 // 必须尊重，否则一连串请求把 IP 干进冷却 → "总是限流"。minMs/jitterMs 可被 FREEPOOL_PACE_*
@@ -318,16 +318,21 @@ function resetSourceStates() {
 
 // ---------------------------------------------------------------- 自动刷新 ----
 //
-// 为什么需要：magpie 对插件 provider 的模型表是「拉一次、缓存住」，GUI 里不点
-// 「Fetch models」就一直是旧列表。0.6.x 之前快照只能靠在外面手动跑
-// `node polling.mjs --once`。现在插件自己起一个定时器：
-//   · magpie 宿主加载插件时立即检查一次（快照超过 30 分钟才打上游，避免重复探测）
-//   · 之后每小时跑一轮 healthCheck，重写 free_pool_snapshot.json
-//   · magpie 侧再配 `magpie provider refresh-every free-pool 1h`，定时重调
-//     provider.models 钩子 → GUI 里的模型表自动更新，不用手点
+// 为什么需要：magpie 对插件 provider 的模型表是「拉一次、缓存住」，但它会
+// **每 10–20 秒**重调 provider.models 钩子（实测）。所以刷新点有两处：
+//   · 钩子（主）：provider.models 每次被调时看快照年龄，超龄就后台补一轮探测
+//   · 定时器（兜底）：宿主加载插件时立即检查一次，之后每小时一轮
+// 早先以为 magpie 侧能配 `magpie provider refresh-every free-pool 1h` —— 实测被拒：
+//   "Free Pool · 匿名免费池's list is fetched for it by magpie (or by its plugin):
+//    a schedule and rules are for a provider of your own"
+// 所以插件 provider **没有** refresh-every / auto-include 可用，只能靠钩子自触发。
 
 const DEFAULT_REFRESH_MS = 60 * 60 * 1000 // 1 小时
 const STALE_AFTER_MS = 30 * 60 * 1000 // 快照比这新就不重复探测
+// 宿主每 10–20 秒问一次 provider.models（实测 models-calls.log），所以把刷新搭在这上面：
+// 每次被问时看一眼快照年龄，超龄就**后台**补一轮探测，本轮先把旧表返回。
+// 下一轮（10–20 秒后）magpie 再问，拿到的就是新表 —— 全程不用手点 GUI。
+const HOOK_REFRESH_MIN_GAP_MS = 60 * 1000 // 两次探测之间最少隔 1 分钟，别把上游打疼
 
 /** 当前进程是不是在跑测试（node --test / *.test.mjs）。测试里绝不能起定时器去打外网。 */
 function looksLikeTestRun() {
@@ -397,8 +402,63 @@ function startAutoRefresh(options = {}) {
   }
 }
 
-// ---------------------------------------------------------------- auth ----
+/**
+ * 钩子侧刷新：由 provider.models 每次被调用时顺手触发。
+ *
+ * 为什么这样：实测 magpie 对插件 provider **不会**自己重取列表——
+ *   · 往快照塞新模型后，只靠宿主后台定时器，4 分钟里模型表纹丝不动；
+ *   · `magpie provider refresh-every free-pool 1h` 被明确拒绝
+ *     （"its list is fetched for it by magpie (or by its plugin)"）；
+ *   · 但 magpie 每 10–20 秒就调一次 provider.models（实测日志）。
+ * 所以刷新点是「钩子被调」这件事本身：超龄就后台补探测，本轮返回旧表，
+ * 10–20 秒后的下一轮自然拿到新表。用户不需要点任何东西。
+ */
+function makeHookRefresh(options = {}) {
+  const staleMs = Number(options.hookStaleMs) >= 0 ? Number(options.hookStaleMs) : STALE_AFTER_MS
+  const minGapMs = Number(options.hookMinGapMs) >= 0 ? Number(options.hookMinGapMs) : HOOK_REFRESH_MIN_GAP_MS
+  const snapshotPath = options.snapshotPath ?? DEFAULT_SNAPSHOT
+  let lastProbeAt = 0
+  let inFlight = false
+  let lastError = null
+  let probeCount = 0
 
+  /** 看一眼快照，合适就**不阻塞地**起一轮后台探测，立刻返回。 */
+  function maybeRefresh(prev) {
+    if (options.autoRefresh === false) return false
+    if (looksLikeTestRun() && !options._forceStart) return false
+    if (inFlight) return false
+    const now = Date.now()
+    if (now - lastProbeAt < minGapMs) return false
+    if (!snapshotNeedsProbe(prev, staleMs)) return false
+
+    inFlight = true
+    lastProbeAt = now
+    // 故意不 await：本轮 models() 立即返回旧表，别让 GUI 等上游
+    Promise.resolve()
+      .then(async () => {
+        const report = await healthCheck(SPECS, { prev, maxProbes: 12 })
+        await writeSnapshot(report, snapshotPath)
+        probeCount += 1
+        lastError = null
+        console.log(`[free-pool] hook-refresh: alive=${report.summary.alive} pool=${report.summary.pool}`)
+      })
+      .catch((err) => {
+        lastError = err?.message || String(err)
+        console.log(`[free-pool] hook-refresh failed: ${lastError}`)
+      })
+      .finally(() => {
+        inFlight = false
+      })
+    return true
+  }
+
+  return {
+    maybeRefresh,
+    status: () => ({ inFlight, probeCount, lastError, lastProbeAt: lastProbeAt || null, minGapMs, staleMs }),
+  }
+}
+
+// ---------------------------------------------------------------- auth ----
 function anonymousAuth(options = {}) {
   const key = options.anonymousKey || 'anonymous'
 
@@ -506,8 +566,12 @@ function anonymousAuth(options = {}) {
 
 /** 合并插件：一个 provider = 一张卡；四个匿名源藏在 loader 里按模型名前缀分流。 */
 export const FreePoolPlugin = async ({ client } = {}, options = {}) => {
-  // 自动刷新：插件加载时就把快照保鲜，配合 magpie 的 refresh-every，GUI 不用手点
+  // 自动刷新，两条腿：
+  //   ① 定时器：插件加载时补一轮 + 之后每小时一轮（兜底，宿主长期不调钩子时也保鲜）
+  //   ② 钩子：provider.models 每次被调时顺手判年龄，超龄就后台补探测
+  // ② 才是「不用手点」的关键 —— magpie 每 10–20 秒调用一次钩子。
   const refresher = startAutoRefresh(options)
+  const hookRefresh = makeHookRefresh(options)
 
   const read = async () => options.snapshot ?? (await readSnapshot(options.snapshotPath ?? DEFAULT_SNAPSHOT))
 
@@ -530,7 +594,10 @@ export const FreePoolPlugin = async ({ client } = {}, options = {}) => {
     provider: {
       id: PROVIDER_ID,
       async models(current) {
-        const dynamic = modelTable(await read(), options)
+        const snapshot = await read()
+        // 顺手刷新：超龄就起后台探测，本轮仍返回旧表（不阻塞 GUI）；下一轮就是新表
+        hookRefresh.maybeRefresh(snapshot)
+        const dynamic = modelTable(snapshot, options)
         if (!Object.keys(dynamic).length) {
           const base = current?.models && typeof current.models === 'object' ? current.models : {}
           return Object.keys(base).length ? base : seedModels(enabledSources(options))
@@ -549,6 +616,7 @@ export const FreePoolPlugin = async ({ client } = {}, options = {}) => {
           disabled: SPECS.filter((s) => !sources.includes(s)).map((s) => s.id),
           legacyProviders: LEGACY_PROVIDER_IDS,
           refresh: { started: refresher.started, intervalMs: refresher.intervalMs, reason: refresher.reason },
+          hookRefresh: hookRefresh.status(),
         }
       },
     },
@@ -581,5 +649,8 @@ export const _internal = {
   sourceState,
   resetSourceStates,
   startAutoRefresh,
+  startAutoRefresh,
+  makeHookRefresh,
   looksLikeTestRun,
+  snapshotNeedsProbe,
 }

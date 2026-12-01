@@ -91,24 +91,37 @@ magpie provider on free-pool    # 动过 plugin/provider 之后都要补这一�
 模型 id 从 `kilo-free/kilo-auto/free` 变成 `free-pool/kilo-free/kilo-auto/free`（宿主里存过的旧模型名要按新 id 重选一次）。
 
 
-## 自动刷新可用模型（0.6.3 起）
+## 自动刷新可用模型（0.6.4 起）
 
-magpie 对插件 provider 的模型表是「拉一次、缓存住」——以前快照只能在外面手动 `node polling.mjs --once`，GUI 里不点「Fetch models」就永远是旧列表。现在两层自动刷新，全程不用手点：
+magpie 对插件 provider 的模型表是「拉一次、缓存住」——以前快照只能在外面手动 `node polling.mjs --once`，GUI 里不点「Fetch models」就永远是旧列表。现在自动刷新，全程不用手点：
 
 | 层 | 谁在做 | 频率 | 作用 |
 |---|---|---|---|
-| ① 快照保鲜 | 插件自带定时器（宿主进程内） | 启动时检查一次（快照 >30 分钟才探测），之后每小时 | 重写 `free_pool_snapshot.json`：剔除死模型、接入新模型 |
-| ② 模型表重拉 | magpie 自带 `refresh-every` | 建议每 1 小时（错开几分钟更好） | 定时重调 `provider.models` 钩子 → GUI 模型列表更新 |
+| ① **钩子刷新（主）** | `provider.models` 被调时顺手判快照年龄 | magpie 每 10–20 秒调一次钩子 | 超龄就后台补一轮探测，本轮先返回旧表，下一轮 magpie 再问时就是新表 |
+| ② 定时器（兜底） | 插件自带定时器（宿主进程内） | 启动时检查一次（快照 >30 分钟才探测），之后每小时 | 宿主长期不调钩子时也保鲜 |
 
-装好后跑一次（持久配置，重启 magpie 也在）：
+**为什么不是 `refresh-every`**：0.6.3 曾建议跑 `magpie provider refresh-every free-pool 1h`，实测被 magpie 明确拒绝——
 
-```sh
-magpie provider refresh-every free-pool 1h
+```
+magpie: Free Pool · 匿名免费池's list is fetched for it by magpie (or by its plugin):
+a schedule and rules are for a provider of your own
 ```
 
-可选环境变量：`FREEPOOL_REFRESH_MS`（层①的间隔毫秒数，默认 3600000，最小 60000）。插件选项传 `{"autoRefresh":false}` 可关掉层①。
+同理 `provider auto-include` 也被拒。插件 provider **没有**这两项，刷新只能由插件自己触发。
 
-层①在测试进程（`node --test`）里**绝不启动**，不会打外网；诊断（`diagnostics.snapshot().refresh`）能看到它是否在跑。
+**为什么是钩子**：实测 magpie 会**每 10–20 秒**重调一次 `provider.models`（用探针日志数出来的），但它**不会**因为你改了快照就主动更新模型表——往快照塞新模型后，只靠后台定时器 240 秒内模型表纹丝不动。把刷新点挂在钩子上，就把"宿主问表"这件事变成了刷新时机。
+
+端到端验证（`api-registrar/e2e_hook_refresh.py`）：把快照 `checkedAt` 改成 8 小时前，然后**什么都不做**——60 秒后快照被自己写新（`age=8h → 55s`）。
+
+可选环境变量：`FREEPOOL_REFRESH_MS`（层②的间隔毫秒数，默认 3600000，最小 60000）。插件选项：
+
+| 选项 | 默认 | 作用 |
+|---|---|---|
+| `autoRefresh` | `true` | 传 `false` 关掉**全部**自动刷新（层①和层②） |
+| `hookMinGapMs` | 60000 | 两次探测之间最短间隔，别把上游打疼 |
+| `hookStaleMs` | 1800000 | 快照超过这个年龄才触发钩子刷新 |
+
+自动刷新在测试进程（`node --test`）里**绝不启动**，不会打外网；诊断（`diagnostics.snapshot().hookRefresh` / `.refresh`）能看到是否在跑、探测了几轮、最后一次错误。
 
 ## 每小时自动体检
 

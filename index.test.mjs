@@ -48,10 +48,38 @@ import { join } from 'node:path'
 // 一张卡 = 一个 provider：v0.6.0 起插件只声明 free-pool 这一个 provider，
 // 源名（kilo-free / llm7-free / pollinations-free / ovh-free）退化成模型 id 的第一段。
 
+// 固定夹具快照：测试**不能**依赖实时 free_pool_snapshot.json 的健康状况——
+// 上游随时可能把某个源全判 dead（那时 modelTable 会整源隐藏，测试就假失败）。
+// 夹具让每个源都有一个新鲜的 alive 模型，测的是"合并逻辑"而不是"今天上游活着吗"。
+function fixtureSnapshot(extra = {}) {
+  const now = new Date().toISOString()
+  const mk = (provider, name) => ({
+    provider,
+    status: 'alive',
+    name,
+    limit: { context: 128000, output: 8192 },
+    tool_call: true,
+    health: { checkedAt: now, latencyMs: 10 },
+  })
+  return {
+    checkedAt: now,
+    summary: { sources: 4, pool: 4, alive: 4 },
+    models: {
+      'kilo-free/fixture-kilo': mk('kilo-free', 'Fixture Kilo'),
+      'llm7-free/fixture-llm7': mk('llm7-free', 'Fixture LLM7'),
+      'pollinations-free/fixture-poll': mk('pollinations-free', 'Fixture Pollinations'),
+      'ovh-free/fixture-ovh': mk('ovh-free', 'Fixture OVH'),
+      ...extra,
+    },
+  }
+}
+
+const FIXTURE = { snapshot: fixtureSnapshot() }
+
 // ------------------------------------------------------------------ index ----
 
 test('config 只注册一个 provider（一张卡），四个源都收在它的模型表里', async () => {
-  const plugin = await FreePoolPlugin()
+  const plugin = await FreePoolPlugin({}, FIXTURE)
   assert.equal(typeof plugin.config, 'function')
   const cfg = {}
   await plugin.config(cfg)
@@ -87,11 +115,11 @@ test('config 复用已存在的 free-pool 槽位，并且用户手改的字段�
 
 test('OVH 默认不进模型表：匿名已 403，enableOvh 之后才出现', async () => {
   const off = {}
-  await (await FreePoolPlugin()).config(off)
+  await (await FreePoolPlugin({}, FIXTURE)).config(off)
   assert.equal(Object.keys(off.provider[PROVIDER_ID].models).some((id) => id.startsWith('ovh-free/')), false)
 
   const on = {}
-  await (await FreePoolPlugin({}, { enableOvh: true })).config(on)
+  await (await FreePoolPlugin({}, { ...FIXTURE, enableOvh: true })).config(on)
   assert.ok(Object.keys(on.provider[PROVIDER_ID].models).some((id) => id.startsWith('ovh-free/')))
 })
 
@@ -127,7 +155,7 @@ test('_internal 暴露合并元数据与遗留 provider 清单', () => {
   // 图标是 kilo 官网 favicon 的单品牌标（data URI，不依赖外网图床）
   assert.ok(_internal.ICON.startsWith('data:image/png;base64,'), '图标应是内联 PNG data URI')
   assert.ok(_internal.ICON.length < 1_000_000, 'magpie 的图标上限 1 MB')
-  assert.equal(VERSION, '0.6.3')
+  assert.equal(VERSION, '0.6.4')
 })
 
 test('auth.icon 与 magpie.icon 用的是同一张官网标', async () => {
@@ -375,6 +403,58 @@ test('diagnostics 报出自动刷新状态', async () => {
   const diag = (await FreePoolPlugin({}, { autoRefresh: false })).diagnostics.snapshot()
   assert.equal(diag.refresh.started, false)
   assert.equal(diag.refresh.intervalMs, 0)
+})
+
+// 钩子刷新：magpie 每 10–20 秒调一次 provider.models，这才是"不用手点"的杠杆。
+// 没有它时实测：往快照塞新模型，只靠宿主后台定时器 4 分钟纹丝不动。
+test('钩子刷新：快照新鲜时不动手（不打上游）', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'mgp-hook-'))
+  try {
+    const path = join(dir, 'snap.json')
+    await writeFile(
+      path,
+      JSON.stringify({ checkedAt: new Date().toISOString(), models: {} }),
+      'utf8',
+    )
+    const hr = _internal.makeHookRefresh({ snapshotPath: path })
+    const fired = hr.maybeRefresh({ checkedAt: new Date().toISOString(), models: {} })
+    assert.equal(fired, false, '快照足够新就不该触发探测')
+    assert.equal(hr.status().probeCount, 0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('钩子刷新：快照陈旧时起后台探测，且本轮不阻塞（立刻返回）', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'mgp-hook2-'))
+  try {
+    const path = join(dir, 'snap.json')
+    const stale = { checkedAt: new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString(), models: {} }
+    await writeFile(path, JSON.stringify(stale), 'utf8')
+    // _forceStart 绕过测试守卫；真打上游会被下面的 minGap 挡住第二轮
+    const hr = _internal.makeHookRefresh({ snapshotPath: path, _forceStart: true, hookMinGapMs: 10 * 60 * 1000 })
+    const t0 = Date.now()
+    const fired = hr.maybeRefresh(stale)
+    const elapsed = Date.now() - t0
+    assert.equal(fired, true, '陈旧快照应触发探测')
+    assert.ok(elapsed < 200, `maybeRefresh 必须立刻返回，实测 ${elapsed}ms`)
+    assert.equal(hr.maybeRefresh(stale), false, '同一次探测还没跑完/minGap 内不重复触发')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('钩子刷新：autoRefresh:false 完全不触发', async () => {
+  const hr = _internal.makeHookRefresh({ autoRefresh: false })
+  const stale = { checkedAt: new Date(Date.now() - 9 * 60 * 60 * 1000).toISOString(), models: {} }
+  assert.equal(hr.maybeRefresh(stale), false)
+  assert.equal(hr.status().probeCount, 0)
+})
+
+test('钩子刷新：测试进程里不触发（不打外网）', async () => {
+  const hr = _internal.makeHookRefresh({})
+  const stale = { checkedAt: new Date(Date.now() - 9 * 60 * 60 * 1000).toISOString(), models: {} }
+  assert.equal(hr.maybeRefresh(stale), false, 'node --test 下绝不能起探测')
 })
 
 // ------------------------------------------------------------- normalize ----

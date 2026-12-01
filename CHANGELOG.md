@@ -1,11 +1,42 @@
 # CHANGELOG
 
+## 0.6.4 — 2026-12-02
+
+**自动刷新真正落地：把刷新挂在 `provider.models` 钩子上，而不是 `refresh-every`。**
+
+0.6.3 的方案有个前提是错的——`magpie provider refresh-every free-pool 1h` 对插件 provider 会被拒绝：
+
+```
+magpie: Free Pool · 匿名免费池's list is fetched for it by magpie (or by its plugin):
+a schedule and rules are for a provider of your own
+```
+
+`provider auto-include` 同样被拒。所以插件 provider 的列表刷新只能由插件自己触发。
+
+**实测出来的两个事实**（`models()` 探针日志 + 快照注入实验）：
+
+| 问题 | 实测结论 |
+|---|---|
+| magpie 多久调一次 `provider.models`？ | **每 10–20 秒**（日志时间戳几乎连续） |
+| 改了快照，magpie 会自己更新模型表吗？ | **不会**。塞入新模型后只靠后台定时器，**240 秒**内模型表条纹不动 |
+| 那 `magpie provider free-pool` / `refresh` 呢？ | 手动跑能刷新，但这就是"手点" |
+
+**修法**：新增 `makeHookRefresh` —— `provider.models` 每次被调时看一眼快照年龄，超龄就**不阻塞地**起一轮后台探测（本轮先返回旧表，GUI 不等上游），下一轮 magpie 再问时就是新表。宿主每 10–20 秒问一次，所以模型表自动跟上上游。
+
+- 层①钩子刷新（主）：受 `hookMinGapMs`（默认 60s，别把上游打疼）和 `hookStaleMs`（默认 30min）约束
+- 层②定时器（兜底）：0.6.3 的逻辑保留，宿主长期不调钩子时也保鲜
+- `diagnostics.snapshot().hookRefresh` 报出 `{inFlight, probeCount, lastError, lastProbeAt}`
+- 测试**不再依赖实时快照**：新增固定夹具 `fixtureSnapshot()`。此前两个用例会随上游健康度假失败（llm7/ovh 恰好全 dead 时 `modelTable` 整源隐藏）
+- **端到端实测通过**（`api-registrar/e2e_hook_refresh.py`）：把快照 `checkedAt` 改成 8 小时前，之后**零操作**——60 秒后快照被自己写新（`age 8h → 55s`）
+- 测试 **63/63**
+
 ## 0.6.3 — 2026-12-01
 
 **自动刷新可用 API：模型表在 magpie 里自己更新，不用再出去手点。**
 
 - 插件宿主加载时起一个定时器（`startAutoRefresh`）：启动即检查快照，>30 分钟才真探测，之后每小时跑一轮 `healthCheck` 重写快照（剔除死模型、接入新模型）
 - 配合 magpie 自带的 `magpie provider refresh-every free-pool 1h`，定时重调 `provider.models` 钩子 → GUI 的模型列表自动跟着快照走
+  - ⚠️ **0.6.4 更正**：这条对插件 provider 会被 magpie 拒绝，实际机制见 0.6.4
 - `FREEPOOL_REFRESH_MS` 可调层①间隔；插件选项 `{"autoRefresh":false}` 可关
 - 测试进程守卫：`node --test` 下绝不启动定时器（59 个用例里 3 个专测这点，含「快照新鲜就不打上游」的离线验证）
 - 测试 **59/59**

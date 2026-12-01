@@ -22,12 +22,12 @@
 //   pollinations-free -> https://text.pollinations.ai/openai   （匿名，gpt-oss-20b，daily 限流）
 //   ovh-free          -> https://oai.endpoints.kepler.ai.cloud.ovh.net/v1 （匿名已 403，需 OAuth，默认关）
 
-import { aliveModelIds, readSnapshot, DEFAULT_SNAPSHOT } from './health.mjs'
+import { aliveModelIds, readSnapshot, DEFAULT_SNAPSHOT, healthCheck, writeSnapshot } from './health.mjs'
 import { bucketOf, createPacing, getBreaker, shouldGate } from './risk.mjs'
 
 // 图标 = kilo（主源）官网 favicon 的单品牌标（tools/build_icon.py 生成）。
 // 之前用的是 cdn.simpleicons.org 的通用 OpenAI 图标——那是第三方图库，不是这些端点的官网；
-// 0.6.1 试过四源 2×2 拼图，但小尺寸下只是四色碎块，0.6.2 起改成单品牌。
+// 0.6.1 试过四源 2×2 拼图，但小尺寸下只是四色碎块，0.6.3 起改成单品牌。
 import { ICON } from './icon.mjs'
 const SDK = '@ai-sdk/openai-compatible'
 
@@ -40,7 +40,7 @@ export const LEGACY_PROVIDER_IDS = ['kilo-free', 'llm7-free', 'pollinations-free
 /** 没有源前缀的模型请求（宿主直呼裸模型名）默认丢给哪个源。 */
 export const DEFAULT_SOURCE_ID = 'kilo-free'
 /** 插件版本（合并层：卡片与模型一起收成一个 provider 的那一版）。 */
-export const VERSION = '0.6.2'
+export const VERSION = '0.6.3'
 
 // 出网节奏：匿名端点按出口 IP 计费/限流，硬性 per-IP 规则（pollinations ≥45s、OVH ~2RPM）
 // 必须尊重，否则一连串请求把 IP 干进冷却 → "总是限流"。minMs/jitterMs 可被 FREEPOOL_PACE_*
@@ -316,6 +316,87 @@ function resetSourceStates() {
   sourceStates.clear()
 }
 
+// ---------------------------------------------------------------- 自动刷新 ----
+//
+// 为什么需要：magpie 对插件 provider 的模型表是「拉一次、缓存住」，GUI 里不点
+// 「Fetch models」就一直是旧列表。0.6.x 之前快照只能靠在外面手动跑
+// `node polling.mjs --once`。现在插件自己起一个定时器：
+//   · magpie 宿主加载插件时立即检查一次（快照超过 30 分钟才打上游，避免重复探测）
+//   · 之后每小时跑一轮 healthCheck，重写 free_pool_snapshot.json
+//   · magpie 侧再配 `magpie provider refresh-every free-pool 1h`，定时重调
+//     provider.models 钩子 → GUI 里的模型表自动更新，不用手点
+
+const DEFAULT_REFRESH_MS = 60 * 60 * 1000 // 1 小时
+const STALE_AFTER_MS = 30 * 60 * 1000 // 快照比这新就不重复探测
+
+/** 当前进程是不是在跑测试（node --test / *.test.mjs）。测试里绝不能起定时器去打外网。 */
+function looksLikeTestRun() {
+  const arg1 = process.argv[1] || ''
+  const base = arg1.split(/[\\/]/).pop() || ''
+  return (
+    process.argv.includes('--test') ||
+    /\.test\.(mjs|js|ts)$/i.test(base) ||
+    /[\\/]test[\\/]/i.test(arg1)
+  )
+}
+
+function resolveRefreshMs(options = {}) {
+  const candidates = [Number(process.env.FREEPOOL_REFRESH_MS), Number(options.refreshMs)]
+  for (const v of candidates) {
+    if (Number.isFinite(v) && v >= 60_000) return v
+  }
+  return DEFAULT_REFRESH_MS
+}
+
+/** 快照是否需要重新探测：没有快照、或比 staleMs 旧才打上游。 */
+function snapshotNeedsProbe(prev, staleMs = STALE_AFTER_MS) {
+  if (!prev?.checkedAt) return true
+  const age = Date.now() - Date.parse(prev.checkedAt)
+  return !(Number.isFinite(age) && age < staleMs)
+}
+
+/**
+ * 起自动刷新：立即（快照陈旧时）跑一轮，之后每 intervalMs 一轮。
+ * 返回 { stop, started, intervalMs }。autoRefresh:false 或测试进程里不启动
+ * （测试要验证陈旧跳过逻辑时，显式传 _forceStart:true 绕过测试守卫——它仍然不打外网）。
+ */
+function startAutoRefresh(options = {}) {
+  if (options.autoRefresh === false) return { stop() {}, started: false, intervalMs: 0 }
+  if (!options._forceStart && looksLikeTestRun()) return { stop() {}, started: false, intervalMs: 0, reason: 'test-run' }
+
+  const intervalMs = resolveRefreshMs(options)
+  const snapshotPath = options.snapshotPath ?? DEFAULT_SNAPSHOT
+  let stopped = false
+  let running = false
+
+  const run = async () => {
+    if (stopped || running) return
+    running = true
+    try {
+      const prev = await readSnapshot(snapshotPath)
+      if (!snapshotNeedsProbe(prev)) return // 刚探过，不重复打上游
+      const report = await healthCheck(SPECS, { prev, maxProbes: 12 })
+      await writeSnapshot(report, snapshotPath)
+      console.log(`[free-pool] auto-refresh: alive=${report.summary.alive} pool=${report.summary.pool}`)
+    } catch (err) {
+      console.log(`[free-pool] auto-refresh failed: ${err?.message || err}`)
+    } finally {
+      running = false
+    }
+  }
+
+  run() // 启动时补一轮（快照新则直接跳过）
+  const timer = setInterval(run, intervalMs)
+  return {
+    stop: () => {
+      stopped = true
+      clearInterval(timer)
+    },
+    started: true,
+    intervalMs,
+  }
+}
+
 // ---------------------------------------------------------------- auth ----
 
 function anonymousAuth(options = {}) {
@@ -425,6 +506,9 @@ function anonymousAuth(options = {}) {
 
 /** 合并插件：一个 provider = 一张卡；四个匿名源藏在 loader 里按模型名前缀分流。 */
 export const FreePoolPlugin = async ({ client } = {}, options = {}) => {
+  // 自动刷新：插件加载时就把快照保鲜，配合 magpie 的 refresh-every，GUI 不用手点
+  const refresher = startAutoRefresh(options)
+
   const read = async () => options.snapshot ?? (await readSnapshot(options.snapshotPath ?? DEFAULT_SNAPSHOT))
 
   return {
@@ -464,6 +548,7 @@ export const FreePoolPlugin = async ({ client } = {}, options = {}) => {
           sources: sources.map((s) => ({ id: s.id, name: s.name, api: s.api, enabled: true })),
           disabled: SPECS.filter((s) => !sources.includes(s)).map((s) => s.id),
           legacyProviders: LEGACY_PROVIDER_IDS,
+          refresh: { started: refresher.started, intervalMs: refresher.intervalMs, reason: refresher.reason },
         }
       },
     },
@@ -495,4 +580,6 @@ export const _internal = {
   modelsResponse,
   sourceState,
   resetSourceStates,
+  startAutoRefresh,
+  looksLikeTestRun,
 }

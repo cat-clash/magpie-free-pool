@@ -40,7 +40,7 @@ import {
 } from './health.mjs'
 import { _resetRiskForTests } from './risk.mjs'
 import { runOnce } from './polling.mjs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -127,7 +127,7 @@ test('_internal 暴露合并元数据与遗留 provider 清单', () => {
   // 图标是 kilo 官网 favicon 的单品牌标（data URI，不依赖外网图床）
   assert.ok(_internal.ICON.startsWith('data:image/png;base64,'), '图标应是内联 PNG data URI')
   assert.ok(_internal.ICON.length < 1_000_000, 'magpie 的图标上限 1 MB')
-  assert.equal(VERSION, '0.6.2')
+  assert.equal(VERSION, '0.6.3')
 })
 
 test('auth.icon 与 magpie.icon 用的是同一张官网标', async () => {
@@ -336,6 +336,45 @@ test('diagnostics 报出合并状态与遗留 provider 清单', async () => {
   assert.equal(diag.provider, PROVIDER_ID)
   assert.deepEqual(diag.disabled, ['ovh-free'])
   assert.deepEqual(diag.legacyProviders, LEGACY_PROVIDER_IDS)
+})
+
+// ------------------------------------------------------------- 自动刷新 ----
+
+test('自动刷新：autoRefresh:false 不启动；测试进程里也不启动（不打外网）', async () => {
+  const off = _internal.startAutoRefresh({ autoRefresh: false })
+  assert.equal(off.started, false)
+
+  const probe = _internal.startAutoRefresh({})
+  assert.equal(probe.started, false, '测试进程里绝不能起定时器去打上游')
+  assert.equal(_internal.looksLikeTestRun(), true)
+})
+
+test('自动刷新：快照比 30 分钟新就不重复探测（离线可测）', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'mgp-auto-'))
+  try {
+    const path = join(dir, 'snap.json')
+    const fresh = JSON.stringify({
+      checkedAt: new Date().toISOString(),
+      models: { 'kilo-free/x': { provider: 'kilo-free', status: 'alive' } },
+    })
+    await writeFile(path, fresh, 'utf8')
+    const before = await readFile(path, 'utf8')
+
+    const r = _internal.startAutoRefresh({ snapshotPath: path, refreshMs: 60_000, _forceStart: true })
+    assert.equal(r.started, true)
+    await new Promise((res) => setTimeout(res, 300)) // 等第一轮跑完
+    const after = await readFile(path, 'utf8')
+    assert.equal(after, before, '快照新鲜时不该被改写（也就不会打上游）')
+    r.stop()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('diagnostics 报出自动刷新状态', async () => {
+  const diag = (await FreePoolPlugin({}, { autoRefresh: false })).diagnostics.snapshot()
+  assert.equal(diag.refresh.started, false)
+  assert.equal(diag.refresh.intervalMs, 0)
 })
 
 // ------------------------------------------------------------- normalize ----

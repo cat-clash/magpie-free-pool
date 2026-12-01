@@ -91,6 +91,25 @@ magpie provider on free-pool    # 动过 plugin/provider 之后都要补这一�
 模型 id 从 `kilo-free/kilo-auto/free` 变成 `free-pool/kilo-free/kilo-auto/free`（宿主里存过的旧模型名要按新 id 重选一次）。
 
 
+## 自动刷新可用模型（0.6.3 起）
+
+magpie 对插件 provider 的模型表是「拉一次、缓存住」——以前快照只能在外面手动 `node polling.mjs --once`，GUI 里不点「Fetch models」就永远是旧列表。现在两层自动刷新，全程不用手点：
+
+| 层 | 谁在做 | 频率 | 作用 |
+|---|---|---|---|
+| ① 快照保鲜 | 插件自带定时器（宿主进程内） | 启动时检查一次（快照 >30 分钟才探测），之后每小时 | 重写 `free_pool_snapshot.json`：剔除死模型、接入新模型 |
+| ② 模型表重拉 | magpie 自带 `refresh-every` | 建议每 1 小时（错开几分钟更好） | 定时重调 `provider.models` 钩子 → GUI 模型列表更新 |
+
+装好后跑一次（持久配置，重启 magpie 也在）：
+
+```sh
+magpie provider refresh-every free-pool 1h
+```
+
+可选环境变量：`FREEPOOL_REFRESH_MS`（层①的间隔毫秒数，默认 3600000，最小 60000）。插件选项传 `{"autoRefresh":false}` 可关掉层①。
+
+层①在测试进程（`node --test`）里**绝不启动**，不会打外网；诊断（`diagnostics.snapshot().refresh`）能看到它是否在跑。
+
 ## 每小时自动体检
 
 `polling.mjs` 抓 `/models` → 对候选发 `max_tokens=8` 的真实 chat → 写 `free_pool_snapshot.json`；`index.mjs` 的 `config` hook 只读这份快照，所以 magpie 里**永远只出现当前可用的模型**。

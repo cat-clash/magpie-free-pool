@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.6.3 — 2026-12-01
+
+**自动刷新可用 API：模型表在 magpie 里自己更新，不用再出去手点。**
+
+- 插件宿主加载时起一个定时器（`startAutoRefresh`）：启动即检查快照，>30 分钟才真探测，之后每小时跑一轮 `healthCheck` 重写快照（剔除死模型、接入新模型）
+- 配合 magpie 自带的 `magpie provider refresh-every free-pool 1h`，定时重调 `provider.models` 钩子 → GUI 的模型列表自动跟着快照走
+- `FREEPOOL_REFRESH_MS` 可调层①间隔；插件选项 `{"autoRefresh":false}` 可关
+- 测试进程守卫：`node --test` 下绝不启动定时器（59 个用例里 3 个专测这点，含「快照新鲜就不打上游」的离线验证）
+- 测试 **59/59**
+
 ## 0.6.2 — 2026-12-01
 
 **图标改成单品牌（kilo 官网标）**：0.6.1 的四源 2×2 拼图在小尺寸下只是四色碎块，按用户意见收成一个清晰的品牌标。
